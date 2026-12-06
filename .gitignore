@@ -1,0 +1,24 @@
+
+# Зависимости проекта — устанавливаются автоматически
+node_modules/
+
+# Собранная версия приложения
+dist/
+
+# Секретные настройки и ключи доступа
+.env
+.env.*
+!.env.example
+
+# Журналы ошибок и работы программ
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Системные файлы Windows и macOS
+.DS_Store
+Thumbs.db
+
+# Настройки редакторов кода
+.vscode/
+.idea/
