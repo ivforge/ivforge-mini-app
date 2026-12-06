@@ -1,0 +1,30 @@
+
+{
+  // Основные настройки TypeScript
+  "compilerOptions": {
+    "target": "ES2022",
+    "useDefineForClassFields": true,
+
+    // Используем современные модули JavaScript
+    "module": "ESNext",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+
+    // Настройки сборщика Vite
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+
+    // Проверка типов и совместимость с React
+    "jsx": "react-jsx",
+    "strict": true,
+    "skipLibCheck": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true
+  },
+
+  // Какие файлы TypeScript проверять
+  "include": ["src"]
+}
