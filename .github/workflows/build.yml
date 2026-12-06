@@ -1,49 +1,87 @@
 
-# Автоматическая проверка проекта IVFORGE
+# IVFORGE — автоматическая проверка и публикация приложения
 
-name: Проверка сборки IVFORGE
+name: Проверка и публикация IVFORGE
 
-# Когда запускать проверку
+# События, запускающие автоматическую работу
 on:
-  # После каждого изменения в главной ветке
+  # Проверка и публикация после изменений в main
   push:
     branches:
       - main
 
-  # При создании или обновлении Pull Request
+  # Проверка кода при создании Pull Request
   pull_request:
     branches:
       - main
 
-  # Возможность запустить проверку вручную
+  # Возможность ручного запуска через GitHub Actions
   workflow_dispatch:
 
-# Разрешаем только чтение файлов репозитория
+# Базовые права доступа: только чтение исходного кода
 permissions:
   contents: read
 
-# Задача проверки проекта
+# Не допускаем одновременную публикацию нескольких версий
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
 jobs:
+
+  # ЭТАП 1. Проверка и сборка приложения
   build:
-    # Используем бесплатный GitHub Runner на Ubuntu
     runs-on: ubuntu-latest
 
     steps:
-      # Получаем файлы нашего проекта
+      # Получаем исходный код из GitHub
       - name: Загрузка исходного кода
         uses: actions/checkout@v7
 
-      # Устанавливаем Node.js
+      # Устанавливаем Node.js 24
       - name: Установка Node.js
         uses: actions/setup-node@v7
         with:
           node-version: 24
 
-      # Устанавливаем библиотеки из package.json
-      # Пока используем npm install, так как lock-файл ещё не создан
+      # Устанавливаем библиотеки приложения
       - name: Установка зависимостей
         run: npm install --no-audit --no-fund
 
       # Проверяем TypeScript и собираем приложение
       - name: Проверка и сборка IVFORGE
         run: npm run build
+
+      # Передаём готовую сборку для публикации
+      # При Pull Request публикацию не выполняем
+      - name: Подготовка файлов GitHub Pages
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: ./dist
+
+  # ЭТАП 2. Публикация приложения
+  deploy:
+    # Публикуем только из главной ветки main
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+
+    # Сначала должен успешно завершиться этап сборки
+    needs: build
+
+    runs-on: ubuntu-latest
+
+    # Выдаём только права, необходимые для публикации
+    permissions:
+      pages: write
+      id-token: write
+
+    # Используем стандартное окружение GitHub Pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      # Публикуем готовое приложение
+      - name: Публикация IVFORGE
+        id: deployment
+        uses: actions/deploy-pages@v5.0.1
