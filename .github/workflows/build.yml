@@ -1,0 +1,49 @@
+
+# Автоматическая проверка проекта IVFORGE
+
+name: Проверка сборки IVFORGE
+
+# Когда запускать проверку
+on:
+  # После каждого изменения в главной ветке
+  push:
+    branches:
+      - main
+
+  # При создании или обновлении Pull Request
+  pull_request:
+    branches:
+      - main
+
+  # Возможность запустить проверку вручную
+  workflow_dispatch:
+
+# Разрешаем только чтение файлов репозитория
+permissions:
+  contents: read
+
+# Задача проверки проекта
+jobs:
+  build:
+    # Используем бесплатный GitHub Runner на Ubuntu
+    runs-on: ubuntu-latest
+
+    steps:
+      # Получаем файлы нашего проекта
+      - name: Загрузка исходного кода
+        uses: actions/checkout@v7
+
+      # Устанавливаем Node.js
+      - name: Установка Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      # Устанавливаем библиотеки из package.json
+      # Пока используем npm install, так как lock-файл ещё не создан
+      - name: Установка зависимостей
+        run: npm install --no-audit --no-fund
+
+      # Проверяем TypeScript и собираем приложение
+      - name: Проверка и сборка IVFORGE
+        run: npm run build
