@@ -1,16 +1,18 @@
 
 /*
- * IVFORGE — оформление Welcome Screen.
+ * IVFORGE — Welcome Screen
  *
- * Дизайн:
- * — чёрный фон;
- * — крупный оригинальный логотип;
- * — салатовая RU кнопка;
- * — контурная EN кнопка;
- * — флаги, разделители и подписи.
+ * Финальная настройка пропорций по утверждённому референсу.
+ *
+ * Основные задачи:
+ * 1. Увеличить видимый оригинальный логотип.
+ * 2. Убрать лишние чёрные поля изображения.
+ * 3. Приблизить кнопки к логотипу.
+ * 4. Сделать кнопки ниже и визуально изящнее.
+ * 5. Сохранить пропорции на телефонах и компьютерах.
  */
 
-/* Основные цвета бренда */
+/* Цвета фирменного стиля */
 :root {
   color-scheme: dark;
 
@@ -20,25 +22,20 @@
   --ivforge-gray: #b9b9b9;
 }
 
-/* Сбрасываем стандартные отступы */
+/* Сброс стандартных параметров */
 * {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
 }
 
-/* Размеры документа */
+/* Размеры приложения */
 html,
 body,
 #root {
   width: 100%;
   min-width: 0;
   min-height: 100%;
-}
-
-/* Общий фон приложения */
-html,
-body {
   background: var(--ivforge-black);
 }
 
@@ -48,7 +45,12 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Главный экран */
+/*
+ * ГЛАВНЫЙ ЭКРАН
+ *
+ * Все элементы располагаются по центру.
+ * Используем доступную высоту Telegram WebView.
+ */
 .welcome-screen {
   width: 100%;
   min-height: 100vh;
@@ -59,20 +61,40 @@ body {
   align-items: center;
   justify-content: center;
 
-  gap: clamp(24px, 5vh, 64px);
+  /*
+   * Уменьшенный промежуток между логотипом и кнопками.
+   */
+  gap: clamp(18px, 4vw, 48px);
 
-  padding-top: max(20px, env(safe-area-inset-top));
+  padding-top: max(12px, env(safe-area-inset-top));
   padding-right: max(12px, env(safe-area-inset-right));
-  padding-bottom: max(24px, env(safe-area-inset-bottom));
+  padding-bottom: max(18px, env(safe-area-inset-bottom));
   padding-left: max(12px, env(safe-area-inset-left));
 
-  background: var(--ivforge-black);
+  background: #000000;
   overflow-x: hidden;
 }
 
-/* Контейнер оригинального логотипа */
+/*
+ * ЛОГОТИП IVFORGE
+ *
+ * Исходное изображение квадратное.
+ * Внутри него присутствуют большие пустые чёрные поля.
+ *
+ * Контейнер имеет пропорции самого логотипа,
+ * а object-fit аккуратно обрезает пустое пространство.
+ *
+ * Оригинальный файл при этом не изменяется.
+ */
 .welcome-brand {
-  width: min(94vw, 72svh, 1120px);
+  position: relative;
+
+  width: min(88vw, 1120px);
+
+  /* Пропорции видимой области оригинального логотипа */
+  aspect-ratio: 1.74 / 1;
+
+  overflow: hidden;
   flex-shrink: 0;
 
   display: flex;
@@ -80,31 +102,47 @@ body {
   justify-content: center;
 }
 
-/* Изображение логотипа.
-   Оригинальный файл не изменяется. */
+/* Сам оригинальный логотип */
 .welcome-logo {
   display: block;
 
   width: 100%;
-  height: auto;
+  height: 100%;
 
-  object-fit: contain;
+  /*
+   * Увеличиваем логотип внутри контейнера
+   * и обрезаем лишние пустые поля сверху и снизу.
+   */
+  object-fit: cover;
+
+  /*
+   * Положение кадрирования.
+   * Верхнюю часть с антеннами сохраняем полностью.
+   */
+  object-position: center 30%;
+
   user-select: none;
   -webkit-user-drag: none;
 }
 
-/* Общий контейнер двух языков */
+/*
+ * КОНТЕЙНЕР ВЫБОРА ЯЗЫКА
+ *
+ * Общая ширина уменьшена относительно экрана,
+ * чтобы кнопки выглядели аккуратнее.
+ */
 .language-options {
-  width: min(94vw, 1120px);
+  width: min(86vw, 1080px);
 
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 
-  gap: clamp(10px, 2.5vw, 34px);
+  gap: clamp(8px, 2.7vw, 34px);
+
   align-items: start;
 }
 
-/* Одна языковая карточка */
+/* Отдельный блок языка */
 .language-option {
   width: 100%;
   min-width: 0;
@@ -114,24 +152,30 @@ body {
   align-items: center;
 }
 
-/* Общая кнопка языка */
+/*
+ * КНОПКИ RU / EN
+ *
+ * Снижаем высоту и уменьшаем толщину рамки.
+ * Получаем более вытянутые пропорции,
+ * как на утверждённом изображении.
+ */
 .language-button {
   width: 100%;
   min-width: 0;
 
-  min-height: clamp(62px, 11vw, 146px);
+  min-height: clamp(42px, 11.5vw, 144px);
 
   display: flex;
   align-items: center;
   justify-content: center;
 
-  padding: 12px clamp(8px, 2vw, 24px);
+  padding: 8px clamp(8px, 1.3vw, 18px);
 
   background: transparent;
-  color: var(--ivforge-white);
+  color: #ffffff;
 
-  border: 3px solid var(--ivforge-lime);
-  border-radius: clamp(17px, 3vw, 34px);
+  border: 2px solid var(--ivforge-lime);
+  border-radius: clamp(14px, 3.8vw, 42px);
 
   font-family: inherit;
   cursor: pointer;
@@ -142,7 +186,7 @@ body {
     transform 0.15s ease;
 }
 
-/* Содержимое кнопки: флаг, разделитель, название */
+/* Содержимое кнопки */
 .language-button-content {
   width: 100%;
 
@@ -150,12 +194,12 @@ body {
   align-items: center;
   justify-content: center;
 
-  gap: clamp(8px, 1.6vw, 24px);
+  gap: clamp(7px, 1.3vw, 18px);
 }
 
-/* Размер и отображение флагов */
+/* Флаги */
 .language-flag {
-  width: clamp(24px, 5vw, 48px);
+  width: clamp(26px, 7.5vw, 98px);
   aspect-ratio: 3 / 2;
 
   display: flex;
@@ -164,6 +208,7 @@ body {
 
   flex-shrink: 0;
   overflow: hidden;
+
   border-radius: 5px;
 }
 
@@ -173,46 +218,52 @@ body {
   height: 100%;
 }
 
-/* Вертикальная линия между флагом и текстом */
+/* Вертикальный разделитель */
 .language-divider {
   width: 2px;
-  height: clamp(28px, 5vw, 64px);
+  height: clamp(22px, 5.3vw, 66px);
 
   flex-shrink: 0;
 
   background: var(--ivforge-lime);
 }
 
-/* Название языка */
+/* Названия языков */
 .language-button-title {
   color: inherit;
 
-  font-size: clamp(13px, 2.5vw, 36px);
+  font-size: clamp(14px, 4vw, 36px);
   font-weight: 700;
 
   line-height: 1.15;
   white-space: nowrap;
 }
 
-/* Активная кнопка — ярко-салатовая */
+/*
+ * АКТИВНАЯ КНОПКА
+ *
+ * Выбранный язык выделяется ярким салатовым.
+ */
 .language-button.selected {
   background: var(--ivforge-lime);
   color: #000000;
   border-color: var(--ivforge-lime);
 }
 
-/* В активной кнопке разделитель чёрный */
+/* Разделитель активной кнопки */
 .language-button.selected .language-divider {
   background: #000000;
 }
 
-/* Подписи под кнопками */
+/*
+ * ПОДПИСИ ПОД КНОПКАМИ
+ */
 .language-caption {
-  margin-top: clamp(10px, 1.8vw, 22px);
+  margin-top: clamp(7px, 1.8vw, 20px);
 
   color: var(--ivforge-gray);
 
-  font-size: clamp(12px, 2.2vw, 32px);
+  font-size: clamp(10px, 2.7vw, 34px);
   font-style: italic;
   font-weight: 400;
 
@@ -220,45 +271,52 @@ body {
   text-align: center;
 }
 
-/* Небольшая реакция при нажатии */
+/* Реакция кнопки на нажатие */
 .language-button:active {
   transform: scale(0.98);
 }
 
-/* Подсветка при управлении с клавиатуры */
+/* Обводка при навигации с клавиатуры */
 .language-button:focus-visible {
-  outline: 2px solid var(--ivforge-white);
+  outline: 2px solid #ffffff;
   outline-offset: 4px;
 }
 
-/* Адаптация для узких телефонов */
-@media (max-width: 380px) {
+/*
+ * УЗКИЕ ТЕЛЕФОНЫ
+ *
+ * Дополнительная подстройка для небольших экранов.
+ */
+@media (max-width: 360px) {
   .welcome-screen {
-    gap: 24px;
+    gap: 16px;
+  }
+
+  .welcome-brand {
+    width: 86vw;
   }
 
   .language-options {
-    gap: 9px;
+    width: 90vw;
+    gap: 8px;
   }
 
   .language-button {
-    min-height: 60px;
-    padding: 9px 5px;
-    border-width: 2px;
-    border-radius: 15px;
+    min-height: 40px;
+    padding: 7px 5px;
+    border-radius: 14px;
   }
 
   .language-button-content {
-    gap: 7px;
+    gap: 6px;
   }
 
   .language-flag {
-    width: 22px;
+    width: 24px;
   }
 
   .language-divider {
-    height: 27px;
-    width: 2px;
+    height: 21px;
   }
 
   .language-button-title {
@@ -266,26 +324,35 @@ body {
   }
 
   .language-caption {
-    font-size: 11px;
+    font-size: 10px;
   }
 }
 
-/* На экранах с небольшой высотой уменьшаем логотип */
-@media (max-height: 620px) {
+/*
+ * НЕБОЛЬШАЯ ВЫСОТА ЭКРАНА
+ *
+ * Сохраняем пропорции, когда окно Telegram
+ * открыто в компактном режиме.
+ */
+@media (max-height: 500px) {
   .welcome-screen {
-    gap: 18px;
+    gap: 12px;
   }
 
   .welcome-brand {
-    width: min(78vw, 48svh, 800px);
+    width: min(76vw, 60svh, 900px);
+  }
+
+  .language-button {
+    min-height: 40px;
   }
 
   .language-caption {
-    margin-top: 8px;
+    margin-top: 6px;
   }
 }
 
-/* Убираем анимацию, если пользователь её ограничил */
+/* Учитываем системное ограничение анимации */
 @media (prefers-reduced-motion: reduce) {
   .language-button {
     transition: none;
