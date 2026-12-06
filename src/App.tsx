@@ -54,7 +54,7 @@ function App() {
       {/* Оригинальный логотип IVFORGE из папки public */}
       <img
         className="welcome-logo"
-        src="/ivforge-original-logo.webp"
+        src={`${import.meta.env.BASE_URL}ivforge-original-logo.webp`}
         alt="IVFORGE"
       />
 
