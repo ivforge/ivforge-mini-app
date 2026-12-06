@@ -1,11 +1,12 @@
 
 /*
- * IVFORGE — глобальные стили.
+ * IVFORGE — глобальные стили приложения.
  *
- * Основная палитра:
- * Чёрный — фон приложения.
- * Белый — основной текст.
- * Неоново-зелёный — акценты.
+ * Основной стиль:
+ * — чистый чёрный фон;
+ * — белый текст;
+ * — лаймовый акцент;
+ * — минималистичный интерфейс без декоративного свечения.
  */
 
 /* Убираем стандартные отступы браузера */
@@ -15,7 +16,7 @@
   box-sizing: border-box;
 }
 
-/* Основные параметры страницы */
+/* Базовые размеры страницы */
 html,
 body,
 #root {
@@ -23,36 +24,147 @@ body,
   min-height: 100%;
 }
 
-/* Общий стиль приложения */
+/* Основное оформление страницы */
 body {
   background-color: #000000;
   color: #ffffff;
   font-family: Arial, Helvetica, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
-/* Главный контейнер */
-main {
+/* Экран приветствия IVFORGE */
+.welcome-screen {
+  width: 100%;
   min-height: 100vh;
+  min-height: 100svh;
+
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
+
   padding: 24px;
+  gap: 38px;
+
+  background-color: #000000;
   text-align: center;
 }
 
-/* Заголовок IVFORGE */
-h1 {
-  font-size: 36px;
-  font-weight: 800;
-  letter-spacing: 3px;
-  color: #b6ff00;
-  margin-bottom: 16px;
+/* Оригинальный логотип IVFORGE.
+   Размер автоматически адаптируется под экран. */
+.welcome-logo {
+  display: block;
+  width: min(72vw, 360px);
+  height: auto;
+  object-fit: contain;
+  user-select: none;
 }
 
-/* Временное описание */
-p {
-  font-size: 16px;
-  line-height: 1.5;
-  color: #b5b5b5;
+/* Контейнер двух кнопок выбора языка */
+.language-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+
+  width: min(100%, 520px);
+}
+
+/* Общий вид кнопок выбора языка */
+.language-button {
+  min-width: 0;
+  min-height: 76px;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+
+  padding: 12px 10px;
+
+  background-color: #0b0b0b;
+  border: 1px solid #353535;
+  border-radius: 12px;
+
+  color: #ffffff;
+  font-family: inherit;
+  cursor: pointer;
+
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+/* Название языка и флаг */
+.language-button-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* Размер флага */
+.language-flag {
+  font-size: 20px;
+  line-height: 1;
+}
+
+/* Небольшая подпись под названием языка */
+.language-caption {
+  display: block;
+  margin-top: 6px;
+
+  color: #858585;
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+/* Подсветка кнопки при наведении */
+.language-button:hover {
+  border-color: #b6ff00;
+}
+
+/* Выбранный пользователем язык */
+.language-button.selected {
+  border-color: #b6ff00;
+  background-color: #101208;
+}
+
+/* Видимая рамка при управлении с клавиатуры */
+.language-button:focus-visible {
+  outline: 2px solid #b6ff00;
+  outline-offset: 3px;
+}
+
+/* Упрощаем анимации, если пользователь отключил движение */
+@media (prefers-reduced-motion: reduce) {
+  .language-button {
+    transition: none;
+  }
+}
+
+/* Адаптация для узких экранов телефонов */
+@media (max-width: 360px) {
+  .welcome-screen {
+    padding: 18px;
+    gap: 28px;
+  }
+
+  .language-options {
+    gap: 8px;
+  }
+
+  .language-button {
+    padding: 10px 6px;
+  }
+
+  .language-button-title {
+    font-size: 13px;
+  }
+
+  .language-caption {
+    font-size: 10px;
+  }
 }
