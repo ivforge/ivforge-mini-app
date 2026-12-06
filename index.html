@@ -2,23 +2,34 @@
 <!doctype html>
 <html lang="ru">
 <head>
-  <!-- Кодировка для правильного отображения русского и английского текста -->
+  <!-- Кодировка для правильного отображения текста -->
   <meta charset="UTF-8" />
 
-  <!-- Настройка отображения на телефонах и компьютерах -->
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- Адаптация приложения под экраны телефонов -->
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+  />
 
-  <!-- Цвет вкладки браузера и панели приложения -->
+  <!-- Чёрный цвет интерфейса -->
   <meta name="theme-color" content="#000000" />
 
   <!-- Название приложения -->
   <title>IVFORGE — Ecosystem</title>
+
+  <!--
+    Официальный Telegram WebApp SDK.
+    Подключается до остальных скриптов.
+    Предоставляет Telegram.WebApp и оригинальный initData.
+  -->
+  <script src="https://telegram.org/js/telegram-web-app.js?65"></script>
 </head>
+
 <body>
-  <!-- Здесь React будет отображать весь интерфейс IVFORGE -->
+  <!-- Контейнер, в который React загружает IVFORGE -->
   <div id="root"></div>
 
-  <!-- Подключение главного файла приложения -->
+  <!-- Запуск приложения -->
   <script type="module" src="/src/main.tsx"></script>
 </body>
 </html>
