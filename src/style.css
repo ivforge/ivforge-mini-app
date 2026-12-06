@@ -1,0 +1,58 @@
+
+/*
+ * IVFORGE — глобальные стили.
+ *
+ * Основная палитра:
+ * Чёрный — фон приложения.
+ * Белый — основной текст.
+ * Неоново-зелёный — акценты.
+ */
+
+/* Убираем стандартные отступы браузера */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+/* Основные параметры страницы */
+html,
+body,
+#root {
+  width: 100%;
+  min-height: 100%;
+}
+
+/* Общий стиль приложения */
+body {
+  background-color: #000000;
+  color: #ffffff;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+/* Главный контейнер */
+main {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+}
+
+/* Заголовок IVFORGE */
+h1 {
+  font-size: 36px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  color: #b6ff00;
+  margin-bottom: 16px;
+}
+
+/* Временное описание */
+p {
+  font-size: 16px;
+  line-height: 1.5;
+  color: #b5b5b5;
+}
