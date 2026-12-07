@@ -1,92 +1,98 @@
 
 /*
 =========================================================
- IVFORGE — TELEGRAM AUTHENTICATION
+ IVFORGE — ГЛАВНЫЙ КОМПОНЕНТ ПРИЛОЖЕНИЯ
 =========================================================
 
- Главный экран приложения и система входа.
+ Последовательность работы:
 
- Функции:
- 1. Разрешаем доступ только внутри Telegram.
- 2. Получаем оригинальные Telegram initData.
+ 1. Проверяем, что приложение открыто внутри Telegram.
+ 2. Получаем оригинальные данные Telegram.
  3. Проверяем существующую сессию IVFORGE.
- 4. При необходимости выполняем новый вход.
- 5. Сохраняем токен через Telegram SecureStorage.
- 6. Показываем Welcome Screen после авторизации.
- 7. Блокируем обычный браузер.
+ 4. При необходимости создаём новую сессию.
+ 5. Показываем Welcome Screen при каждом запуске.
+ 6. После выбора языка открываем личный кабинет.
 
- ВАЖНО:
- - initDataUnsafe не используется.
- - Telegram Bot Token отсутствует в браузере.
- - Supabase Secret Key отсутствует в браузере.
- - Токен сессии не записывается в localStorage.
+ Безопасность:
+ - Не используем initDataUnsafe.
+ - Не сохраняем токен в localStorage.
+ - SecureStorage Telegram используется для токена.
+ - При отсутствии SecureStorage токен остаётся в памяти.
+ - Без подтверждённой сервером сессии кабинет не открывается.
 */
 
 
 import { useEffect, useState } from "react";
+
+// Главная страница личного кабинета
+import Dashboard from "./pages/Dashboard";
 
 
 // ======================================================
 // 1. НАСТРОЙКИ SUPABASE
 // ======================================================
 
-// Публичный адрес нашего проекта Supabase
+// Публичный адрес проекта Supabase
 const SUPABASE_URL =
   "https://marhmsnekygjdyopdifa.supabase.co";
 
 // Публичный ключ Supabase.
-// Его можно использовать в клиентском приложении.
+// Секретные ключи сюда помещать запрещено.
 const SUPABASE_PUBLISHABLE_KEY =
   "sb_publishable_nZwmsuyGGHBj_ucweLTTpA_kOTg8Lb0";
 
 
 // ======================================================
-// 2. НАСТРОЙКИ ПРИЛОЖЕНИЯ
+// 2. ОБЩИЕ НАСТРОЙКИ
 // ======================================================
 
-// Название ключа для защищённого хранения сессии
+// Имя токена в защищённом хранилище Telegram
 const SESSION_STORAGE_KEY = "ivforge_session_token";
-
-// Ключ сохранения выбранного языка интерфейса
-const LANGUAGE_STORAGE_KEY = "ivforge.language";
 
 
 // ======================================================
 // 3. ТИПЫ ДАННЫХ
 // ======================================================
 
-// Доступные языки IVFORGE
+// Поддерживаемые языки
 type Language = "ru" | "en";
 
-// Состояния приложения
+// Состояния авторизации
 type AppStatus =
   | "checking"
   | "ready"
   | "blocked"
   | "error";
 
-// Профиль авторизованного пользователя
+// Экраны приложения
+type AppScreen =
+  | "welcome"
+  | "dashboard";
+
+// Профиль пользователя IVFORGE
 interface AppUser {
   id: string;
   telegram_id: string;
+
+  // Уникальный номер участника
+  member_number: string;
+
   username: string | null;
   first_name: string;
   last_name: string | null;
-  photo_url: string | null;
   language_code: string | null;
   is_premium: boolean;
   app_language: Language;
 }
 
-// Результат успешной авторизации
+// Результат авторизации
 interface AuthResult {
   user: AppUser;
   sessionToken: string;
   expiresAt: string;
-  secureStorageAvailable: boolean;
 }
 
-// Интерфейс Telegram SecureStorage
+// Telegram SecureStorage
 interface TelegramSecureStorage {
   getItem(
     key: string,
@@ -115,17 +121,15 @@ interface TelegramSecureStorage {
   ): void;
 }
 
-// Интерфейс Telegram Mini App
+// Telegram WebApp SDK
 interface TelegramWebApp {
   initData: string;
-
   ready: () => void;
   expand: () => void;
-
   SecureStorage?: TelegramSecureStorage;
 }
 
-// Расширяем тип Window для Telegram SDK
+// Подключаем типы Telegram к браузерному Window
 declare global {
   interface Window {
     Telegram?: {
@@ -147,10 +151,28 @@ function getTelegramApp(): TelegramWebApp | null {
 
 
 // ======================================================
-// 5. РАБОТА С TELEGRAM SECURE STORAGE
+// 5. ПРОВЕРКА ДОСТУПНОСТИ SECURE STORAGE
 // ======================================================
 
-// Читаем токен из защищённого хранилища Telegram
+function hasSecureStorage(
+  telegram: TelegramWebApp
+): boolean {
+
+  const storage = telegram.SecureStorage;
+
+  return Boolean(
+    storage &&
+    typeof storage.getItem === "function" &&
+    typeof storage.setItem === "function" &&
+    typeof storage.removeItem === "function"
+  );
+}
+
+
+// ======================================================
+// 6. ЧТЕНИЕ ТОКЕНА ИЗ SECURE STORAGE
+// ======================================================
+
 function readSecureSession(
   storage: TelegramSecureStorage
 ): Promise<string | null> {
@@ -163,13 +185,11 @@ function readSecureSession(
         SESSION_STORAGE_KEY,
         (error, value) => {
 
-          if (error || typeof value !== "string") {
-            resolve(null);
-            return;
-          }
-
-          // Проверяем формат токена
-          if (!/^[0-9a-f]{64}$/i.test(value)) {
+          if (
+            error ||
+            typeof value !== "string" ||
+            !/^[0-9a-f]{64}$/i.test(value)
+          ) {
             resolve(null);
             return;
           }
@@ -185,7 +205,10 @@ function readSecureSession(
 }
 
 
-// Сохраняем токен в защищённом хранилище Telegram
+// ======================================================
+// 7. СОХРАНЕНИЕ ТОКЕНА В SECURE STORAGE
+// ======================================================
+
 function writeSecureSession(
   storage: TelegramSecureStorage,
   token: string
@@ -211,7 +234,10 @@ function writeSecureSession(
 }
 
 
-// Удаляем сохранённый токен
+// ======================================================
+// 8. УДАЛЕНИЕ ТОКЕНА ИЗ SECURE STORAGE
+// ======================================================
+
 function removeSecureSession(
   storage: TelegramSecureStorage
 ): Promise<void> {
@@ -233,7 +259,7 @@ function removeSecureSession(
 
 
 // ======================================================
-// 6. ОБРАБОТКА ОТВЕТОВ СЕРВЕРА
+// 9. ОБРАБОТКА ОТВЕТА SUPABASE
 // ======================================================
 
 async function readServerResponse(
@@ -259,7 +285,10 @@ async function readServerResponse(
 }
 
 
-// Проверяем полученный профиль пользователя
+// ======================================================
+// 10. ПРОВЕРКА ПРОФИЛЯ
+// ======================================================
+
 function isValidUser(value: unknown): value is AppUser {
 
   if (!value || typeof value !== "object") {
@@ -271,6 +300,8 @@ function isValidUser(value: unknown): value is AppUser {
   return (
     typeof user.id === "string" &&
     typeof user.telegram_id === "string" &&
+    typeof user.member_number === "string" &&
+    /^\d+$/.test(user.member_number) &&
     typeof user.first_name === "string" &&
     (
       user.app_language === "ru" ||
@@ -281,7 +312,7 @@ function isValidUser(value: unknown): value is AppUser {
 
 
 // ======================================================
-// 7. ВЫЗОВ СЕРВЕРНОЙ ФУНКЦИИ
+// 11. ВЫЗОВ SUPABASE EDGE FUNCTION
 // ======================================================
 
 async function callSupabaseFunction(
@@ -293,22 +324,28 @@ async function callSupabaseFunction(
   data: Record<string, unknown>;
 }> {
 
+  // Формируем HTTP-заголовки
   const headers: Record<string, string> = {
 
     // Публичный ключ проекта
     apikey: SUPABASE_PUBLISHABLE_KEY,
 
-    // Формат отправляемых данных
+    // Формат запроса
     "Content-Type": "application/json"
+
   };
 
-  // При проверке существующей сессии передаём токен IVFORGE
+  /*
+   * При проверке существующей сессии
+   * передаём собственный токен IVFORGE.
+   */
+
   if (sessionToken) {
 
     headers.Authorization = `Bearer ${sessionToken}`;
   }
 
-  // Выполняем серверный запрос
+  // Отправляем запрос серверной функции
   const response = await fetch(
     `${SUPABASE_URL}/functions/v1/${functionName}`,
     {
@@ -330,13 +367,14 @@ async function callSupabaseFunction(
 
 
 // ======================================================
-// 8. ПРОВЕРКА СОХРАНЁННОЙ СЕССИИ
+// 12. ПРОВЕРКА СУЩЕСТВУЮЩЕЙ СЕССИИ
 // ======================================================
 
 async function validateExistingSession(
   token: string
 ): Promise<AuthResult | null> {
 
+  // Проверяем токен на сервере
   const result = await callSupabaseFunction(
     "telegram-session",
     {
@@ -345,7 +383,7 @@ async function validateExistingSession(
     token
   );
 
-  // Если сессия отсутствует, отозвана или истекла
+  // Если сессия недействительна, потребуется новый вход
   if (
     result.response.status === 401 ||
     result.response.status === 403
@@ -353,15 +391,15 @@ async function validateExistingSession(
     return null;
   }
 
-  // Остальные ошибки требуют отдельной обработки
+  // Другие ошибки не игнорируем
   if (!result.response.ok) {
     throw new Error("SESSION_SERVER_UNAVAILABLE");
   }
 
-  // Проверяем ответ сервера
   const session = result.data.session;
   const user = result.data.user;
 
+  // Проверяем структуру ответа
   if (
     result.data.success !== true ||
     !session ||
@@ -383,14 +421,13 @@ async function validateExistingSession(
   return {
     user,
     sessionToken: token,
-    expiresAt: sessionData.expires_at,
-    secureStorageAvailable: true
+    expiresAt: sessionData.expires_at
   };
 }
 
 
 // ======================================================
-// 9. НОВАЯ АВТОРИЗАЦИЯ TELEGRAM
+// 13. ПЕРВИЧНАЯ АВТОРИЗАЦИЯ TELEGRAM
 // ======================================================
 
 async function createTelegramSession(
@@ -398,11 +435,8 @@ async function createTelegramSession(
 ): Promise<AuthResult> {
 
   /*
-   * Передаём только оригинальный initData.
-   *
-   * Не используем initDataUnsafe.
-   * Не передаём Telegram ID вручную.
-   * Сервер самостоятельно проверяет подпись Telegram.
+   * Используем только оригинальный initData.
+   * Данные initDataUnsafe не используются.
    */
 
   if (
@@ -412,6 +446,7 @@ async function createTelegramSession(
     throw new Error("TELEGRAM_DATA_MISSING");
   }
 
+  // Отправляем данные Telegram на сервер
   const result = await callSupabaseFunction(
     "telegram-auth",
     {
@@ -419,12 +454,12 @@ async function createTelegramSession(
     }
   );
 
-  // Telegram initData уже использовался
+  // Отклоняем повторно использованные данные
   if (result.response.status === 409) {
     throw new Error("TELEGRAM_DATA_ALREADY_USED");
   }
 
-  // Ошибка проверки Telegram
+  // Отклоняем неподтверждённую авторизацию
   if (
     result.response.status === 401 ||
     result.response.status === 403
@@ -432,15 +467,15 @@ async function createTelegramSession(
     throw new Error("TELEGRAM_AUTH_REJECTED");
   }
 
-  // Другие серверные ошибки
+  // Обрабатываем ошибки сервера
   if (!result.response.ok) {
     throw new Error("AUTH_SERVER_UNAVAILABLE");
   }
 
-  // Проверяем структуру ответа
   const session = result.data.session;
   const user = result.data.user;
 
+  // Проверяем структуру ответа
   if (
     result.data.success !== true ||
     !session ||
@@ -463,14 +498,13 @@ async function createTelegramSession(
   return {
     user,
     sessionToken: sessionData.token,
-    expiresAt: sessionData.expires_at,
-    secureStorageAvailable: false
+    expiresAt: sessionData.expires_at
   };
 }
 
 
 // ======================================================
-// 10. ОСНОВНАЯ АВТОРИЗАЦИЯ IVFORGE
+// 14. ОБЩИЙ ПРОЦЕСС АВТОРИЗАЦИИ
 // ======================================================
 
 async function authenticateTelegram(
@@ -478,56 +512,53 @@ async function authenticateTelegram(
 ): Promise<AuthResult> {
 
   /*
-   * Сначала пробуем получить существующую сессию
+   * Сначала пробуем восстановить существующую сессию
    * из защищённого хранилища Telegram.
    */
 
-  const secureStorage = telegram.SecureStorage;
+  if (hasSecureStorage(telegram)) {
 
-  if (secureStorage?.getItem) {
+    const storage = telegram.SecureStorage!;
 
-    const savedToken = await readSecureSession(
-      secureStorage
-    );
+    // Получаем ранее сохранённый токен
+    const savedToken = await readSecureSession(storage);
 
-    // Если токен существует, проверяем его на сервере
     if (savedToken) {
 
+      // Проверяем его действительность на сервере
       const existingSession =
         await validateExistingSession(savedToken);
 
-      // Возвращаем действующую сессию
+      // Возвращаем существующую сессию
       if (existingSession) {
         return existingSession;
       }
 
-      // Удаляем недействительную сессию
-      await removeSecureSession(secureStorage);
+      // Удаляем недействительный токен
+      await removeSecureSession(storage);
     }
   }
 
   /*
    * Если сохранённой сессии нет,
-   * выполняем новую авторизацию Telegram.
+   * выполняем полноценную авторизацию Telegram.
    */
 
   const newSession = await createTelegramSession(
     telegram
   );
 
-  // Сохраняем токен только в SecureStorage Telegram
-  if (secureStorage?.setItem) {
+  // Сохраняем токен в SecureStorage, если он доступен
+  if (hasSecureStorage(telegram)) {
 
-    const savedSuccessfully = await writeSecureSession(
-      secureStorage,
+    await writeSecureSession(
+      telegram.SecureStorage!,
       newSession.sessionToken
     );
-
-    newSession.secureStorageAvailable = savedSuccessfully;
   }
 
   /*
-   * Если SecureStorage недоступен,
+   * Если защищённое хранилище недоступно,
    * токен остаётся только в памяти приложения.
    * В localStorage он не записывается.
    */
@@ -537,31 +568,7 @@ async function authenticateTelegram(
 
 
 // ======================================================
-// 11. ПОЛУЧЕНИЕ СОХРАНЁННОГО ЯЗЫКА
-// ======================================================
-
-function getSavedLanguage(): Language | null {
-
-  try {
-
-    const language = localStorage.getItem(
-      LANGUAGE_STORAGE_KEY
-    );
-
-    if (language === "ru" || language === "en") {
-      return language;
-    }
-
-    return null;
-
-  } catch {
-    return null;
-  }
-}
-
-
-// ======================================================
-// 12. ПЕРЕВОД ТЕХНИЧЕСКИХ ОШИБОК
+// 15. ПЕРЕВОД ТЕХНИЧЕСКИХ ОШИБОК
 // ======================================================
 
 function getErrorMessage(error: unknown): string {
@@ -574,28 +581,34 @@ function getErrorMessage(error: unknown): string {
   switch (code) {
 
     case "TELEGRAM_DATA_ALREADY_USED":
+
       return "Данные входа уже использованы. Закройте IVFORGE и откройте приложение заново через Telegram.";
 
     case "TELEGRAM_AUTH_REJECTED":
+
       return "Telegram не подтвердил данные авторизации.";
 
     case "TELEGRAM_DATA_MISSING":
+
       return "Не удалось получить данные Telegram.";
 
     case "SESSION_SERVER_UNAVAILABLE":
-      return "Не удалось проверить сохранённую сессию. Проверьте соединение и повторите попытку.";
+
+      return "Не удалось проверить существующую сессию. Проверьте соединение и повторите попытку.";
 
     case "AUTH_SERVER_UNAVAILABLE":
+
       return "Сервер авторизации временно недоступен.";
 
     default:
+
       return "Не удалось выполнить вход в IVFORGE. Попробуйте ещё раз.";
   }
 }
 
 
 // ======================================================
-// 13. SVG-ФЛАГ РОССИИ
+// 16. SVG-ФЛАГ РОССИИ
 // ======================================================
 
 function RussianFlag() {
@@ -615,7 +628,7 @@ function RussianFlag() {
 
 
 // ======================================================
-// 14. SVG-ФЛАГ ВЕЛИКОБРИТАНИИ
+// 17. SVG-ФЛАГ ВЕЛИКОБРИТАНИИ
 // ======================================================
 
 function UnitedKingdomFlag() {
@@ -667,37 +680,39 @@ function UnitedKingdomFlag() {
 
 
 // ======================================================
-// 15. ГЛАВНЫЙ КОМПОНЕНТ
+// 18. ГЛАВНЫЙ КОМПОНЕНТ ПРИЛОЖЕНИЯ
 // ======================================================
 
 function App() {
 
-  // Состояние приложения
+  // Состояние авторизации
   const [status, setStatus] = useState<AppStatus>(
     "checking"
   );
 
-  // Данные авторизованного пользователя и его сессии
+  // Профиль и сессия авторизованного пользователя
   const [authData, setAuthData] =
     useState<AuthResult | null>(null);
 
-  // Текущий язык интерфейса
+  // Текущий язык. При каждом запуске начинаем с RU.
   const [selectedLanguage, setSelectedLanguage] =
-    useState<Language>(
-      getSavedLanguage() ?? "ru"
-    );
+    useState<Language>("ru");
 
-  // Сообщение ошибки
+  // Текущий экран приложения
+  const [currentScreen, setCurrentScreen] =
+    useState<AppScreen>("welcome");
+
+  // Текст ошибки
   const [errorMessage, setErrorMessage] =
-    useState<string>("");
+    useState("");
 
-  // Счётчик для повторной попытки входа
+  // Счётчик повторной попытки
   const [retryCounter, setRetryCounter] =
-    useState<number>(0);
+    useState(0);
 
 
   // ====================================================
-  // 16. ЗАПУСК АВТОРИЗАЦИИ ПРИ ОТКРЫТИИ ПРИЛОЖЕНИЯ
+  // 19. АВТОМАТИЧЕСКАЯ АВТОРИЗАЦИЯ ПРИ ЗАПУСКЕ
   // ====================================================
 
   useEffect(() => {
@@ -709,12 +724,12 @@ function App() {
       setStatus("checking");
       setErrorMessage("");
 
-      // Получаем официальный Telegram WebApp
+      // Получаем Telegram WebApp
       const telegram = getTelegramApp();
 
       /*
-       * Без Telegram WebApp или оригинального initData
-       * не показываем Welcome Screen.
+       * Без Telegram WebApp и оригинального initData
+       * полноценный доступ к IVFORGE запрещён.
        */
 
       if (
@@ -730,20 +745,20 @@ function App() {
         return;
       }
 
-      // Сообщаем Telegram, что приложение загрузилось
+      // Сообщаем Telegram, что приложение готово
       try {
+
         telegram.ready();
         telegram.expand();
+
       } catch {
-        // Авторизация всё равно выполняется сервером
+        // Серверная проверка авторизации всё равно выполняется
       }
 
       try {
 
-        // Выполняем серверную авторизацию
-        const result = await authenticateTelegram(
-          telegram
-        );
+        // Выполняем проверку или создаём сессию
+        const result = await authenticateTelegram(telegram);
 
         if (!isMounted) {
           return;
@@ -752,23 +767,17 @@ function App() {
         // Сохраняем авторизованные данные в памяти
         setAuthData(result);
 
-        // Если пользователь ещё не выбирал язык,
-        // берём его из серверного профиля
-        const savedLanguage = getSavedLanguage();
+        /*
+         * Каждый новый запуск начинается с Welcome Screen,
+         * даже если сохранённая сессия действительна.
+         *
+         * Язык не загружаем из базы или localStorage.
+         */
 
-        if (
-          !savedLanguage &&
-          (
-            result.user.app_language === "ru" ||
-            result.user.app_language === "en"
-          )
-        ) {
-          setSelectedLanguage(
-            result.user.app_language
-          );
-        }
+        setSelectedLanguage("ru");
+        setCurrentScreen("welcome");
 
-        // Разрешаем отображение Welcome Screen
+        // Авторизация завершена
         setStatus("ready");
 
       } catch (error) {
@@ -795,38 +804,39 @@ function App() {
 
 
   // ====================================================
-  // 17. ВЫБОР ЯЗЫКА
+  // 20. ВЫБОР ЯЗЫКА И ПЕРЕХОД В КАБИНЕТ
   // ====================================================
 
   function selectLanguage(language: Language) {
 
-    // Сохраняем выбранный язык на устройстве
-    try {
-      localStorage.setItem(
-        LANGUAGE_STORAGE_KEY,
-        language
-      );
-    } catch {
-      // Продолжаем работу, даже если хранилище недоступно
-    }
+    /*
+     * Язык применяется только к текущему запуску.
+     * В Supabase и localStorage его не записываем.
+     */
 
     setSelectedLanguage(language);
+
+    // После выбора открываем личный кабинет
+    setCurrentScreen("dashboard");
   }
 
 
   // ====================================================
-  // 18. ПОВТОРНАЯ ПОПЫТКА АВТОРИЗАЦИИ
+  // 21. ПОВТОРНАЯ ПОПЫТКА АВТОРИЗАЦИИ
   // ====================================================
 
   function retryAuthentication() {
 
     setAuthData(null);
+    setCurrentScreen("welcome");
+
+    // Повторно запускаем проверку
     setRetryCounter((previous) => previous + 1);
   }
 
 
   // ====================================================
-  // 19. ЭКРАН ПРОВЕРКИ АВТОРИЗАЦИИ
+  // 22. ЭКРАН ПРОВЕРКИ АВТОРИЗАЦИИ
   // ====================================================
 
   if (status === "checking") {
@@ -834,11 +844,15 @@ function App() {
     return (
       <main className="welcome-screen">
 
-        <img
-          className="welcome-logo"
-          src={`${import.meta.env.BASE_URL}ivforge-original-logo.webp`}
-          alt="IVFORGE"
-        />
+        <div className="welcome-brand">
+
+          <img
+            className="welcome-logo"
+            src={`${import.meta.env.BASE_URL}ivforge-original-logo.webp`}
+            alt="IVFORGE"
+          />
+
+        </div>
 
         <p style={{
           color: "#b6ff00",
@@ -854,7 +868,7 @@ function App() {
 
 
   // ====================================================
-  // 20. БЛОКИРОВКА ОБЫЧНОГО БРАУЗЕРА
+  // 23. БЛОКИРОВКА ОБЫЧНОГО БРАУЗЕРА
   // ====================================================
 
   if (status === "blocked") {
@@ -862,11 +876,15 @@ function App() {
     return (
       <main className="welcome-screen">
 
-        <img
-          className="welcome-logo"
-          src={`${import.meta.env.BASE_URL}ivforge-original-logo.webp`}
-          alt="IVFORGE"
-        />
+        <div className="welcome-brand">
+
+          <img
+            className="welcome-logo"
+            src={`${import.meta.env.BASE_URL}ivforge-original-logo.webp`}
+            alt="IVFORGE"
+          />
+
+        </div>
 
         <div style={{
           width: "min(90%, 430px)",
@@ -906,7 +924,7 @@ function App() {
 
 
   // ====================================================
-  // 21. ОШИБКА АВТОРИЗАЦИИ
+  // 24. ЭКРАН ОШИБКИ АВТОРИЗАЦИИ
   // ====================================================
 
   if (status === "error") {
@@ -914,11 +932,15 @@ function App() {
     return (
       <main className="welcome-screen">
 
-        <img
-          className="welcome-logo"
-          src={`${import.meta.env.BASE_URL}ivforge-original-logo.webp`}
-          alt="IVFORGE"
-        />
+        <div className="welcome-brand">
+
+          <img
+            className="welcome-logo"
+            src={`${import.meta.env.BASE_URL}ivforge-original-logo.webp`}
+            alt="IVFORGE"
+          />
+
+        </div>
 
         <div style={{
           width: "min(90%, 430px)",
@@ -968,122 +990,187 @@ function App() {
 
 
   // ====================================================
-  // 22. ОСНОВНОЙ WELCOME SCREEN
+  // 25. ЗАЩИТНАЯ ПРОВЕРКА ПОЛЬЗОВАТЕЛЯ
   // ====================================================
 
   /*
-   * Эта часть выполняется только после успешной
-   * серверной авторизации Telegram.
+   * Даже при status=ready не открываем кабинет,
+   * если сервер не вернул полноценный профиль.
+   */
+
+  if (!authData || !isValidUser(authData.user)) {
+
+    return (
+      <main className="welcome-screen">
+
+        <h2 style={{
+          color: "#b6ff00",
+          fontSize: "20px"
+        }}>
+          ОШИБКА ПРОФИЛЯ
+        </h2>
+
+        <p style={{
+          color: "#ffffff",
+          fontSize: "14px",
+          marginTop: "12px"
+        }}>
+          Не удалось получить данные пользователя IVFORGE.
+        </p>
+
+        <button
+          type="button"
+          onClick={retryAuthentication}
+          style={{
+            marginTop: "20px",
+            padding: "13px 25px",
+            borderRadius: "14px",
+            border: "none",
+            background: "#b6ff00",
+            color: "#000000",
+            fontWeight: 700,
+            cursor: "pointer"
+          }}
+        >
+          Повторить попытку
+        </button>
+
+      </main>
+    );
+  }
+
+
+  // ====================================================
+  // 26. ГЛАВНЫЙ WELCOME SCREEN
+  // ====================================================
+
+  /*
+   * Welcome Screen показывается при каждом запуске.
    *
-   * Личный кабинет пока не подключаем.
+   * Язык по умолчанию — русский.
+   * После выбора языка открывается Dashboard.
+   */
+
+  if (currentScreen === "welcome") {
+
+    return (
+      <main className="welcome-screen">
+
+        {/* Оригинальный логотип IVFORGE */}
+        <div className="welcome-brand">
+
+          <img
+            className="welcome-logo"
+            src={`${import.meta.env.BASE_URL}ivforge-original-logo.webp`}
+            alt="IVFORGE Digital Group"
+          />
+
+        </div>
+
+
+        {/* Выбор языка */}
+        <div className="language-options">
+
+          {/* Русская версия */}
+          <div className="language-option">
+
+            <button
+              type="button"
+              className={`language-button ${
+                selectedLanguage === "ru" ? "selected" : ""
+              }`}
+              onClick={() => selectLanguage("ru")}
+              aria-pressed={selectedLanguage === "ru"}
+              aria-label="Выбрать русскую версию"
+            >
+
+              <span className="language-button-content">
+
+                <span className="language-flag">
+                  <RussianFlag />
+                </span>
+
+                <span className="language-divider" />
+
+                <span className="language-button-title">
+                  RU версия
+                </span>
+
+              </span>
+
+            </button>
+
+            <p className="language-caption">
+              Русская версия
+            </p>
+
+          </div>
+
+
+          {/* Английская версия */}
+          <div className="language-option">
+
+            <button
+              type="button"
+              className={`language-button ${
+                selectedLanguage === "en" ? "selected" : ""
+              }`}
+              onClick={() => selectLanguage("en")}
+              aria-pressed={selectedLanguage === "en"}
+              aria-label="Choose English version"
+            >
+
+              <span className="language-button-content">
+
+                <span className="language-flag">
+                  <UnitedKingdomFlag />
+                </span>
+
+                <span className="language-divider" />
+
+                <span className="language-button-title">
+                  EN version
+                </span>
+
+              </span>
+
+            </button>
+
+            <p className="language-caption">
+              English version
+            </p>
+
+          </div>
+
+        </div>
+
+      </main>
+    );
+  }
+
+
+  // ====================================================
+  // 27. ЛИЧНЫЙ КАБИНЕТ IVFORGE
+  // ====================================================
+
+  /*
+   * Личный кабинет открывается только:
+   * - после успешной проверки Telegram;
+   * - после подтверждения серверной сессии;
+   * - после выбора языка пользователем.
    */
 
   return (
-
-    <main
-      className="welcome-screen"
-      aria-label={
-        authData
-          ? `IVFORGE — ${authData.user.first_name}`
-          : "IVFORGE"
-      }
-    >
-
-      {/* Оригинальный логотип IVFORGE */}
-      <div className="welcome-brand">
-
-        <img
-          className="welcome-logo"
-          src={`${import.meta.env.BASE_URL}ivforge-original-logo.webp`}
-          alt="IVFORGE Digital Group"
-        />
-
-      </div>
-
-
-      {/* Выбор языка */}
-      <div className="language-options">
-
-        {/* Русская версия */}
-        <div className="language-option">
-
-          <button
-            type="button"
-            className={`language-button ${
-              selectedLanguage === "ru" ? "selected" : ""
-            }`}
-            onClick={() => selectLanguage("ru")}
-            aria-pressed={selectedLanguage === "ru"}
-            aria-label="Выбрать русскую версию"
-          >
-
-            <span className="language-button-content">
-
-              <span className="language-flag">
-                <RussianFlag />
-              </span>
-
-              <span className="language-divider" />
-
-              <span className="language-button-title">
-                RU версия
-              </span>
-
-            </span>
-
-          </button>
-
-          <p className="language-caption">
-            Русская версия
-          </p>
-
-        </div>
-
-
-        {/* Английская версия */}
-        <div className="language-option">
-
-          <button
-            type="button"
-            className={`language-button ${
-              selectedLanguage === "en" ? "selected" : ""
-            }`}
-            onClick={() => selectLanguage("en")}
-            aria-pressed={selectedLanguage === "en"}
-            aria-label="Choose English version"
-          >
-
-            <span className="language-button-content">
-
-              <span className="language-flag">
-                <UnitedKingdomFlag />
-              </span>
-
-              <span className="language-divider" />
-
-              <span className="language-button-title">
-                EN version
-              </span>
-
-            </span>
-
-          </button>
-
-          <p className="language-caption">
-            English version
-          </p>
-
-        </div>
-
-      </div>
-
-    </main>
+    <Dashboard
+      user={authData.user}
+      language={selectedLanguage}
+    />
   );
 }
 
 
 // ======================================================
-// 23. ЭКСПОРТ ПРИЛОЖЕНИЯ
+// 28. ЭКСПОРТ ГЛАВНОГО КОМПОНЕНТА
 // ======================================================
 
 export default App;
