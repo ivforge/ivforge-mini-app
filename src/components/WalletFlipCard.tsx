@@ -4,7 +4,10 @@ import {
   getWalletBalances,
   getWalletHistory,
   createRubWithdrawal,
+  createCryptoWithdrawal,
   type WalletAssetCode,
+  type WalletCryptoAssetCode,
+  type WalletCryptoNetwork,
   type WalletBalance,
   type WalletHistoryCursor,
   type WalletTransaction,
@@ -25,6 +28,42 @@ interface Asset {
   subtitleEn?: string;
 }
 
+
+type CryptoWithdrawalConfig = {
+  network: WalletCryptoNetwork;
+  networkLabel: string;
+  addressPlaceholder: string;
+  precision: number;
+};
+
+const CRYPTO_WITHDRAWAL_CONFIG: Record<WalletCryptoAssetCode, CryptoWithdrawalConfig> = {
+  USDT: { network: "TRC20", networkLabel: "TRC20 (TRON)", addressPlaceholder: "T…", precision: 6 },
+  GRAMM: { network: "TON", networkLabel: "TON", addressPlaceholder: "Адрес кошелька TON", precision: 9 },
+  BTC: { network: "BITCOIN", networkLabel: "Bitcoin", addressPlaceholder: "bc1… / 1… / 3…", precision: 8 },
+  SOL: { network: "SOLANA", networkLabel: "Solana", addressPlaceholder: "Адрес кошелька Solana", precision: 9 },
+  ETH: { network: "ETHEREUM", networkLabel: "Ethereum", addressPlaceholder: "0x…", precision: 18 },
+};
+
+function isCryptoAssetCode(code: WalletAssetCode): code is WalletCryptoAssetCode {
+  return code === "USDT" || code === "GRAMM" || code === "BTC" || code === "SOL" || code === "ETH";
+}
+
+function decimalToScaledInteger(value: string, precision: number): bigint | null {
+  const normalized = value.trim().replace(/\s/g, "").replace(",", ".");
+  if (!/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(normalized)) return null;
+  const [whole, fraction = ""] = normalized.split(".");
+  if (fraction.length > precision) return null;
+  const scale = 10n ** BigInt(precision);
+  return BigInt(whole) * scale + BigInt((fraction + "0".repeat(precision)).slice(0, precision) || "0");
+}
+
+function normalizeAmountInput(value: string, precision: number): string {
+  const cleaned = value.replace(/[^0-9.,]/g, "").replace(",", ".");
+  const parts = cleaned.split(".");
+  const whole = (parts[0] ?? "").replace(/^0+(?=\d)/, "");
+  if (parts.length === 1) return whole;
+  return `${whole}.${parts.slice(1).join("").slice(0, precision)}`;
+}
 
 // ======================================================
 // 1. ОСНОВНЫЕ БАЛАНСЫ — RU / EN
@@ -550,6 +589,7 @@ function WalletDetailsPanel({
   const [withdrawCardNumber, setWithdrawCardNumber] = useState("");
   const [withdrawCardHolder, setWithdrawCardHolder] = useState("");
   const [withdrawFullName, setWithdrawFullName] = useState("");
+  const [cryptoWalletAddress, setCryptoWalletAddress] = useState("");
   const [withdrawFormError, setWithdrawFormError] = useState<string | null>(null);
   const [withdrawFormNotice, setWithdrawFormNotice] = useState<string | null>(null);
   const [withdrawSubmitting, setWithdrawSubmitting] = useState(false);
@@ -559,6 +599,8 @@ function WalletDetailsPanel({
   const isEnglish = language === "en";
   const isBonus = assetCode === "BONUS";
   const isIVF = assetCode === "IVF";
+  const isCryptoAsset = isCryptoAssetCode(assetCode);
+  const cryptoConfig = isCryptoAsset ? CRYPTO_WITHDRAWAL_CONFIG[assetCode] : null;
 
   // Закрываем форму и очищаем введённые банковские реквизиты из состояния компонента.
   function closeWithdrawModal() {
@@ -572,6 +614,7 @@ function WalletDetailsPanel({
     setWithdrawCardNumber("");
     setWithdrawCardHolder("");
     setWithdrawFullName("");
+    setCryptoWalletAddress("");
   }
 
   // Закрытие модального окна клавишей Escape.
@@ -731,6 +774,104 @@ function WalletDetailsPanel({
 
       // Если пользователь находится на экране полной истории,
       // обновляем её с первой страницы.
+      if (historyOpen) {
+        setHistoryTransactions([]);
+        setHistoryCursor(null);
+        setHistoryHasMore(false);
+        void loadHistory(true, historyDirection, historyPeriod);
+      }
+    } catch (error: unknown) {
+      setWithdrawFormError(
+        error instanceof Error
+          ? error.message
+          : (isEnglish ? "Could not submit the withdrawal request." : "Не удалось отправить заявку на вывод.")
+      );
+    } finally {
+      setWithdrawSubmitting(false);
+    }
+  }
+
+  // Отправляем заявку на вывод криптоактива в его фиксированной сети.
+  // Точная проверка адреса повторно выполняется на сервере.
+  async function handleCryptoWithdrawSubmit() {
+    if (withdrawSubmitting || !isCryptoAsset || !cryptoConfig) return;
+
+    setWithdrawFormError(null);
+    setWithdrawFormNotice(null);
+
+    if (!sessionToken) {
+      setWithdrawFormError(
+        isEnglish
+          ? "Your secure session is not available. Reopen the app."
+          : "Защищённая сессия недоступна. Переоткрой приложение."
+      );
+      return;
+    }
+
+    const normalizedAmount = withdrawAmount.trim().replace(/\s/g, "").replace(",", ".");
+    const amountPattern = new RegExp(`^(?:0|[1-9]\\d{0,11})(?:\\.\\d{1,${cryptoConfig.precision}})?$`);
+    if (!amountPattern.test(normalizedAmount)) {
+      setWithdrawFormError(
+        isEnglish
+          ? `Enter a valid amount with up to ${cryptoConfig.precision} decimal places.`
+          : `Укажи корректную сумму — не более ${cryptoConfig.precision} знаков после запятой.`
+      );
+      return;
+    }
+
+    const amountScaled = decimalToScaledInteger(normalizedAmount, cryptoConfig.precision);
+    const availableScaled = decimalToScaledInteger(assetBalance?.available_balance ?? "0", cryptoConfig.precision);
+    if (amountScaled === null || amountScaled <= 0n) {
+      setWithdrawFormError(isEnglish ? "Enter an amount greater than zero." : "Укажи сумму больше нуля.");
+      return;
+    }
+    if (availableScaled === null || amountScaled > availableScaled) {
+      setWithdrawFormError(isEnglish ? "The amount exceeds the available balance." : "Сумма превышает доступный баланс.");
+      return;
+    }
+
+    const walletAddress = cryptoWalletAddress.trim();
+    if (!walletAddress || walletAddress.length > 128 || /[\u0000-\u001F\u007F]/.test(walletAddress)) {
+      setWithdrawFormError(isEnglish ? "Enter a valid wallet address." : "Укажи корректный адрес кошелька.");
+      return;
+    }
+
+    const fingerprint = JSON.stringify({
+      asset_code: assetCode,
+      amount: normalizedAmount,
+      network: cryptoConfig.network,
+      wallet_address: walletAddress,
+    });
+
+    let idempotencyKey = withdrawIdempotency?.key;
+    if (!withdrawIdempotency || withdrawIdempotency.fingerprint !== fingerprint) {
+      idempotencyKey = crypto.randomUUID();
+      setWithdrawIdempotency({ fingerprint, key: idempotencyKey });
+    }
+
+    setWithdrawSubmitting(true);
+    try {
+      const result = await createCryptoWithdrawal(sessionToken, {
+        asset_code: assetCode,
+        amount: normalizedAmount,
+        network: cryptoConfig.network,
+        wallet_address: walletAddress,
+        idempotency_key: idempotencyKey!,
+      });
+
+      setWithdrawSuccessReference(result.transaction.reference_code);
+      setWithdrawIdempotency(null);
+      closeWithdrawModal();
+
+      try {
+        const refreshed = await getWalletAsset(sessionToken, assetCode);
+        setAssetBalance(refreshed.balance);
+        setRecentTransactions(refreshed.transactions);
+      } catch (refreshError) {
+        console.error("IVFORGE wallet refresh after crypto withdrawal failed:", refreshError);
+      }
+
+      onWalletUpdated?.();
       if (historyOpen) {
         setHistoryTransactions([]);
         setHistoryCursor(null);
@@ -1833,19 +1974,24 @@ function WalletDetailsPanel({
                 </button>
                 <button
                   type="button"
-                  disabled={assetCode !== "RUB" || assetLoading}
-                  className={`wd-action ${isIVF || assetCode === "USD" || assetCode === "EUR" ? "locked" : ""} ${assetCode === "RUB" ? "wd-action-rub" : ""}`}
+                  disabled={(assetCode !== "RUB" && !isCryptoAsset) || assetLoading}
+                  className={`wd-action ${isIVF || assetCode === "USD" || assetCode === "EUR" ? "locked" : ""} ${assetCode === "RUB" ? "wd-action-rub" : ""} ${isCryptoAsset ? "wd-action-rub" : ""}`}
                   aria-label={
                     assetCode === "RUB"
                       ? (isEnglish ? "Open RUB withdrawal form" : "Открыть форму вывода RUB")
-                      : (isEnglish ? "Withdrawal is not available for this asset yet" : "Вывод для этого актива пока недоступен")
+                      : isCryptoAsset
+                        ? (isEnglish ? `Open ${assetCode} withdrawal form` : `Открыть форму вывода ${assetCode}`)
+                        : (isEnglish ? "Withdrawal is not available for this asset yet" : "Вывод для этого актива пока недоступен")
                   }
-                  title={assetCode === "RUB" ? undefined : (isEnglish ? "Not available yet" : "Пока недоступно")}
+                  title={(assetCode === "RUB" || isCryptoAsset) ? undefined : (isEnglish ? "Not available yet" : "Пока недоступно")}
                   onClick={() => {
-                    if (assetCode === "RUB") {
+                    if (assetCode === "RUB" || isCryptoAsset) {
                       setWithdrawFormError(null);
                       setWithdrawFormNotice(null);
                       setWithdrawSuccessReference(null);
+                      setWithdrawAmount("");
+                      setCryptoWalletAddress("");
+                      setWithdrawIdempotency(null);
                       setWithdrawModalOpen(true);
                     }
                   }}
@@ -2112,8 +2258,8 @@ function WalletDetailsPanel({
         </div>
       )}
 
-      {/* Модальное окно вывода RUB. На этом этапе выполняется только локальная проверка формы. */}
-      {withdrawModalOpen && assetCode === "RUB" && (
+      {/* Модальное окно вывода RUB и криптоактивов. Проверка адреса выполняется сервером. */}
+      {withdrawModalOpen && (assetCode === "RUB" || isCryptoAsset) && (
         <div
           className="wd-modal-backdrop"
           onMouseDown={(event) => {
@@ -2131,10 +2277,12 @@ function WalletDetailsPanel({
             <div className="wd-modal-head">
               <div>
                 <h2 className="wd-modal-title" id="wd-withdraw-title">
-                  {isEnglish ? "WITHDRAW FUNDS" : "ВЫВОД СРЕДСТВ"} (RUB)
+                  {isEnglish ? "WITHDRAW FUNDS" : "ВЫВОД СРЕДСТВ"} ({assetCode})
                 </h2>
                 <div className="wd-modal-subtitle">
-                  {isEnglish ? "Wallet / Russian Ruble" : "Кошелёк / Российский рубль"}
+                  {assetCode === "RUB"
+                    ? (isEnglish ? "Wallet / Russian Ruble" : "Кошелёк / Российский рубль")
+                    : `${assetCode} / ${cryptoConfig?.networkLabel ?? ""}`}
                 </div>
               </div>
               <button
@@ -2153,7 +2301,7 @@ function WalletDetailsPanel({
 
             <div className="wd-modal-available">
               <span className="wd-modal-available-icon">
-                <AssetIcon id="RUB" size={29} />
+                <AssetIcon id={assetCode} size={29} />
               </span>
               <div style={{ minWidth: 0 }}>
                 <div className="wd-modal-available-label">
@@ -2162,7 +2310,9 @@ function WalletDetailsPanel({
                 <div className="wd-modal-available-value">
                   {assetLoading
                     ? "—"
-                    : `${formatAssetAmount(assetBalance?.available_balance ?? "0", "RUB", language)} ₽`}
+                    : assetCode === "RUB"
+                      ? `${formatAssetAmount(assetBalance?.available_balance ?? "0", "RUB", language)} ₽`
+                      : `${assetBalance?.available_balance ?? "0"} ${assetCode}`}
                 </div>
               </div>
             </div>
@@ -2177,14 +2327,12 @@ function WalletDetailsPanel({
                 type="text"
                 inputMode="decimal"
                 autoComplete="off"
-                placeholder="0,00 ₽"
+                placeholder={assetCode === "RUB" ? "0,00 ₽" : `0 ${assetCode}`}
                 value={withdrawAmount}
                 onChange={(event) => {
-                  const cleaned = event.target.value.replace(/[^0-9.,]/g, "").replace(",", ".");
-                  const parts = cleaned.split(".");
-                  const nextValue = parts.length > 1
-                    ? `${parts[0]}.${parts.slice(1).join("").slice(0, 2)}`
-                    : parts[0];
+                  const nextValue = assetCode === "RUB"
+                    ? normalizeAmountInput(event.target.value, 2)
+                    : normalizeAmountInput(event.target.value, cryptoConfig?.precision ?? 8);
                   setWithdrawAmount(nextValue);
                   setWithdrawFormError(null);
                   setWithdrawFormNotice(null);
@@ -2194,8 +2342,11 @@ function WalletDetailsPanel({
                 type="button"
                 className="wd-modal-max"
                 onClick={() => {
-                  const available = Number(assetBalance?.available_balance ?? "0");
-                  setWithdrawAmount(available > 0 ? available.toFixed(2) : "0");
+                  const availableText = String(assetBalance?.available_balance ?? "0");
+                  const available = Number(availableText);
+                  setWithdrawAmount(assetCode === "RUB"
+                    ? (available > 0 ? available.toFixed(2) : "0")
+                    : (available > 0 ? availableText : "0"));
                   setWithdrawFormError(null);
                   setWithdrawFormNotice(null);
                 }}
@@ -2204,6 +2355,8 @@ function WalletDetailsPanel({
               </button>
             </div>
 
+            {assetCode === "RUB" ? (
+              <>
             <div className="wd-modal-label">
               {isEnglish ? "Receiving method" : "Способ получения"}
             </div>
@@ -2406,11 +2559,47 @@ function WalletDetailsPanel({
                 </>
               )}
             </div>
+              </>
+            ) : (
+              <div className="wd-modal-fields">
+                <div className="wd-modal-label">
+                  {isEnglish ? "RECIPIENT WALLET ADDRESS" : "АДРЕС КОШЕЛЬКА ПОЛУЧАТЕЛЯ"}
+                </div>
+                <div className="wd-modal-field">
+                  <label className="wd-modal-label" htmlFor="wd-crypto-wallet-address">
+                    {isEnglish ? `${assetCode} wallet address` : `Адрес кошелька ${assetCode}`}
+                  </label>
+                  <input
+                    id="wd-crypto-wallet-address"
+                    className="wd-modal-input"
+                    type="text"
+                    inputMode="text"
+                    autoComplete="off"
+                    autoCapitalize="off"
+                    spellCheck={false}
+                    maxLength={128}
+                    placeholder={cryptoConfig?.addressPlaceholder ?? "Wallet address"}
+                    value={cryptoWalletAddress}
+                    onChange={(event) => {
+                      setCryptoWalletAddress(event.target.value.trimStart());
+                      setWithdrawFormError(null);
+                      setWithdrawFormNotice(null);
+                      setWithdrawIdempotency(null);
+                    }}
+                  />
+                </div>
+                <div className="wd-modal-hint">
+                  {isEnglish
+                    ? `Network: ${cryptoConfig?.networkLabel}. Send only to an address on this network. The address will be checked by the server.`
+                    : `Сеть: ${cryptoConfig?.networkLabel}. Указывай только адрес этой сети. Корректность адреса дополнительно проверит сервер.`}
+                </div>
+              </div>
+            )}
 
             <div className="wd-modal-summary">
               <div className="wd-modal-summary-row">
                 <span>{isEnglish ? "Request amount" : "Сумма заявки"}</span>
-                <strong>{withdrawAmount || "0"} ₽</strong>
+                <strong>{withdrawAmount || "0"} {assetCode}</strong>
               </div>
               <div className="wd-modal-summary-row">
                 <span>{isEnglish ? "Status after submission" : "Статус после отправки"}</span>
@@ -2424,7 +2613,7 @@ function WalletDetailsPanel({
             <button
               type="button"
               className="wd-modal-submit"
-              onClick={handleWithdrawSubmit}
+              onClick={assetCode === "RUB" ? handleWithdrawSubmit : handleCryptoWithdrawSubmit}
               disabled={withdrawSubmitting}
               aria-busy={withdrawSubmitting}
             >
@@ -2447,9 +2636,13 @@ function WalletDetailsPanel({
             <div className="wd-modal-footnote">
               <span aria-hidden="true">ⓘ</span>
               <span>
-                {isEnglish
-                  ? "The request will be sent securely and reserved funds will be unavailable until it is reviewed."
-                  : "После отправки заявка появится в истории со статусом «На рассмотрении». Сумма будет зарезервирована до решения по заявке."}
+                {assetCode === "RUB"
+                  ? (isEnglish
+                    ? "The request will be sent securely and reserved funds will be unavailable until it is reviewed."
+                    : "После отправки заявка появится в истории со статусом «На рассмотрении». Сумма будет зарезервирована до решения по заявке.")
+                  : (isEnglish
+                    ? `The ${assetCode} request will be reviewed manually. The amount will be reserved until a decision is made. No coins are sent automatically.`
+                    : `Заявка на вывод ${assetCode} будет рассмотрена администратором. Сумма зарезервируется до принятия решения. Автоматическая отправка монет пока не выполняется.`)}
               </span>
             </div>
           </section>
