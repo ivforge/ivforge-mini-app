@@ -122,6 +122,9 @@ const COPY = {
     cash: "Наличные · Сыктывкар",
     card: "Банковская карта",
     sbp: "СБП",
+    cryptoWithdrawal: "Криптовывод",
+    network: "Сеть",
+    walletAddress: "Адрес кошелька",
     ownerOnly: "Ручное изменение балансов доступно только владельцу IVFORGE.",
     frozenWarning: "Замороженные средства нельзя изменять вручную.",
     freeze: "Заморозить",
@@ -207,6 +210,9 @@ const COPY = {
     cash: "Cash · Syktyvkar",
     card: "Bank card",
     sbp: "SBP",
+    cryptoWithdrawal: "Crypto withdrawal",
+    network: "Network",
+    walletAddress: "Wallet address",
     ownerOnly: "Manual balance adjustments are available to the IVFORGE owner only.",
     frozenWarning: "Frozen funds cannot be changed manually.",
     freeze: "Freeze",
@@ -252,7 +258,31 @@ function methodLabel(method: string, text: typeof COPY.ru): string {
   if (method === "sbp") return text.sbp;
   if (method === "card") return text.card;
   if (method === "cash") return text.cash;
+  if (method === "crypto") return text.cryptoWithdrawal;
   return method.toUpperCase();
+}
+
+function networkLabel(network: string | null, language: Language): string {
+  if (!network) return "—";
+  const labels: Record<string, string> = {
+    TRC20: "TRC20",
+    TON: "TON",
+    BITCOIN: "Bitcoin",
+    SOLANA: "Solana",
+    ETHEREUM: "Ethereum",
+  };
+  return labels[network] ?? network;
+}
+
+function withdrawalAmountLabel(request: WalletAdminPendingWithdrawal): string {
+  const fractionDigits = request.asset_code === "RUB" ? 2 : 8;
+  const unit = request.asset_code === "RUB" ? "₽" : request.asset_code;
+  return `${formatNumber(request.amount, fractionDigits)} ${unit}`;
+}
+
+function recipientFieldLabel(key: string, language: Language): string {
+  if (key === "wallet_address") return language === "ru" ? "Адрес кошелька" : "Wallet address";
+  return key.replaceAll("_", " ");
 }
 
 function statusLabel(status: string, text: typeof COPY.ru): string {
@@ -759,20 +789,25 @@ export default function AdminPanel({
                   <span className="iv-admin-ref">{request.reference_code ?? request.id}</span>
                   <span className="iv-admin-status">{statusLabel(request.status, text)}</span>
                 </div>
-                <div className="iv-admin-amount">−{formatNumber(request.amount, 2)} ₽</div>
+                <div className="iv-admin-amount">−{withdrawalAmountLabel(request)}</div>
                 <div className="iv-admin-name">{requesterName}</div>
                 <div className="iv-admin-muted">
-                  {methodLabel(request.method, text)} · {formatDate(request.created_at, language)}
+                  {methodLabel(request.method, text)}
+                  {request.method === "crypto" ? ` · ${networkLabel(request.network, language)}` : ""}
+                  {` · ${formatDate(request.created_at, language)}`}
                 </div>
                 <button type="button" className="iv-admin-link" style={{ marginTop: 12 }} onClick={() => setExpandedRequest(expanded ? null : request.id)}>
                   {expanded ? text.hideDetails : text.showDetails} {expanded ? "↑" : "↓"}
                 </button>
                 {expanded && (
                   <div className="iv-admin-details">
+                    {request.method === "crypto" && (
+                      <div className="iv-admin-detailrow"><span>{text.network}</span><strong>{networkLabel(request.network, language)}</strong></div>
+                    )}
                     {Object.entries(recipient).map(([key, value]) => (
                       <div className="iv-admin-detailrow" key={key}>
-                        <span>{key.replaceAll("_", " ")}</span>
-                        <strong>{value}</strong>
+                        <span>{recipientFieldLabel(key, language)}</span>
+                        <strong style={key === "wallet_address" ? { overflowWrap: "anywhere", textAlign: "right" } : undefined}>{value}</strong>
                       </div>
                     ))}
                     <div className="iv-admin-detailrow"><span>{text.memberNumber}</span><strong>{request.requester?.member_number ?? "—"}</strong></div>
@@ -1109,7 +1144,13 @@ export default function AdminPanel({
         <div className="iv-admin-modalback" role="presentation">
           <div className="iv-admin-modal" role="dialog" aria-modal="true" aria-labelledby="iv-admin-decision-title">
             <h3 id="iv-admin-decision-title">{decision === "approve" ? text.confirmApprove : text.confirmReject}</h3>
-            <p className="iv-admin-muted">{decisionRequest.reference_code} · {formatNumber(decisionRequest.amount, 2)} ₽</p>
+            <p className="iv-admin-muted">{decisionRequest.reference_code} · {withdrawalAmountLabel(decisionRequest)}</p>
+            {decisionRequest.method === "crypto" ? (
+              <div className="iv-admin-details" style={{ marginTop: 10 }}>
+                <div className="iv-admin-detailrow"><span>{text.network}</span><strong>{networkLabel(decisionRequest.network, language)}</strong></div>
+                <div className="iv-admin-detailrow"><span>{text.walletAddress}</span><strong style={{ overflowWrap: "anywhere", textAlign: "right" }}>{decisionRequest.recipient?.wallet_address ?? "—"}</strong></div>
+              </div>
+            ) : null}
             {decision === "reject" && (
               <>
                 <label className="iv-admin-label">{text.rejectReason}</label>
