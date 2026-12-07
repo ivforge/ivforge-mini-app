@@ -396,6 +396,110 @@ function formatTransactionDate(
 // ПАНЕЛЬ ВЫБРАННОГО АКТИВА И ИСТОРИИ
 // ======================================================
 
+// Короткая дата в стиле референса: 07.12.2026.
+function formatShortDate(value: string): string {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+
+  return new Intl.DateTimeFormat("ru-RU", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(date);
+}
+
+// Иконка направления движения средств.
+function TransactionDirectionIcon({
+  incoming,
+}: {
+  incoming: boolean;
+}) {
+  return (
+    <span
+      className={`wd-transaction-icon ${incoming ? "incoming" : "outgoing"}`}
+      aria-hidden="true"
+    >
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none">
+        {incoming ? (
+          <>
+            <path d="M12 3v14" />
+            <path d="m6 11 6 6 6-6" />
+            <path d="M5 21h14" />
+          </>
+        ) : (
+          <>
+            <path d="M12 21V7" />
+            <path d="m6 13 6-6 6 6" />
+            <path d="M5 3h14" />
+          </>
+        )}
+      </svg>
+    </span>
+  );
+}
+
+// Иконки действий над активом.
+function WalletActionIcon({
+  type,
+}: {
+  type: "buy" | "topup" | "withdraw" | "spend" | "exchange";
+}) {
+  const common = {
+    viewBox: "0 0 24 24",
+    width: 23,
+    height: 23,
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.8,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    "aria-hidden": true as const,
+  };
+
+  if (type === "buy") {
+    return (
+      <svg {...common}>
+        <path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h8.5a2 2 0 0 0 1.9-1.4L21 8H7" />
+        <circle cx="10" cy="20" r="1" />
+        <circle cx="18" cy="20" r="1" />
+        <path d="M12 10h5M14.5 7.5v5" />
+      </svg>
+    );
+  }
+
+  if (type === "topup" || type === "spend") {
+    return (
+      <svg {...common}>
+        <path d="M12 3v13" />
+        <path d="m6.5 10 5.5 6 5.5-6" />
+        <path d="M4 20h16" />
+      </svg>
+    );
+  }
+
+  if (type === "withdraw") {
+    return (
+      <svg {...common}>
+        <path d="M12 21V8" />
+        <path d="m6.5 14 5.5-6 5.5 6" />
+        <path d="M4 4h16" />
+      </svg>
+    );
+  }
+
+  return (
+    <svg {...common}>
+      <path d="M20 7h-8a4 4 0 0 0 0 8h8" />
+      <path d="m16 3 4 4-4 4" />
+      <path d="M4 17h8a4 4 0 0 0 0-8H4" />
+      <path d="m8 13-4 4 4 4" />
+    </svg>
+  );
+}
+
 function WalletDetailsPanel({
   sessionToken,
   assetCode,
@@ -419,6 +523,7 @@ function WalletDetailsPanel({
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [selectedTransaction, setSelectedTransaction] = useState<WalletTransaction | null>(null);
+  const [recentDirection, setRecentDirection] = useState<"all" | "incoming" | "outgoing">("all");
 
   const isEnglish = language === "en";
   const isBonus = assetCode === "BONUS";
@@ -439,6 +544,7 @@ function WalletDetailsPanel({
           ? "The secure session token was not provided."
           : "Не передан токен защищённой сессии."
       );
+
       return () => {
         isCurrent = false;
       };
@@ -454,10 +560,13 @@ function WalletDetailsPanel({
       })
       .catch((error: unknown) => {
         if (!isCurrent) return;
+
         setAssetError(
           error instanceof Error
             ? error.message
-            : (isEnglish ? "Could not load the asset." : "Не удалось загрузить актив.")
+            : (isEnglish
+                ? "Could not load the asset."
+                : "Не удалось загрузить актив.")
         );
       })
       .finally(() => {
@@ -493,11 +602,13 @@ function WalletDetailsPanel({
       );
       setHistoryCursor(result.pagination.next_cursor);
       setHistoryHasMore(result.pagination.has_more);
-    } catch (error) {
+    } catch (error: unknown) {
       setHistoryError(
         error instanceof Error
           ? error.message
-          : (isEnglish ? "Could not load operation history." : "Не удалось загрузить историю операций.")
+          : (isEnglish
+              ? "Could not load operation history."
+              : "Не удалось загрузить историю операций.")
       );
     } finally {
       setHistoryLoading(false);
@@ -529,230 +640,750 @@ function WalletDetailsPanel({
     void loadHistory(true, historyDirection, value);
   }
 
-  const panelStyle = {
-    marginTop: 22,
-    padding: 18,
-    border: "1px solid #292929",
-    borderRadius: 18,
-    background: "#101010",
-    color: "#F4F4F4",
-  } as const;
+  const assetTitles: Record<WalletAssetCode, { ru: string; en: string }> = {
+    IVF: { ru: "Мемкоин IVFORGE", en: "IVFORGE Memecoin" },
+    RUB: { ru: "Российский рубль", en: "Russian Ruble" },
+    USD: { ru: "Доллар США", en: "US Dollar" },
+    EUR: { ru: "Евро", en: "Euro" },
+    BONUS: { ru: "Бонусы IVFORGE", en: "IVFORGE Bonuses" },
+    USDT: { ru: "Tether", en: "Tether" },
+    GRAMM: { ru: "GRAM", en: "GRAM" },
+    BTC: { ru: "Bitcoin", en: "Bitcoin" },
+    SOL: { ru: "Solana", en: "Solana" },
+    ETH: { ru: "Ethereum", en: "Ethereum" },
+  };
 
-  const metricGridStyle = {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(125px, 1fr))",
-    gap: 10,
-    marginTop: 16,
-  } as const;
+  const visibleRecentTransactions = recentTransactions.filter((transaction) => {
+    if (recentDirection === "all") return true;
+    return transaction.direction === recentDirection;
+  });
 
-  const metricStyle = {
-    minWidth: 0,
-    padding: "14px 12px",
-    border: "1px solid #292929",
-    borderRadius: 13,
-    background: "#171717",
-  } as const;
-
-  const mutedStyle = {
-    color: "#999999",
-    fontSize: 12,
-    letterSpacing: "0.04em",
-  } as const;
-
-  const actionButtonStyle = {
-    minHeight: 44,
-    padding: "0 14px",
-    border: "1px solid #343434",
-    borderRadius: 12,
-    background: "#1A1A1A",
-    color: "#777777",
-    fontSize: 13,
-    fontWeight: 600,
-    cursor: "not-allowed",
-    opacity: 0.72,
-  } as const;
+  const mutedText = isEnglish ? {
+    total: "Total amount",
+    frozen: "Frozen on deposit",
+    available: "Available to withdraw",
+    operations: "ASSET ACTIONS",
+    buy: "Buy",
+    topup: "Top up",
+    withdraw: "Withdraw",
+    spend: "Spend",
+    exchange: "Exchange to IVF",
+    note: "Operations will be available after secure processing is launched.",
+    history: "TRANSACTION HISTORY",
+    all: "All",
+    incoming: "Incoming",
+    outgoing: "Outgoing",
+    empty: "No transactions yet.",
+    allHistory: "View all transactions",
+    selected: "Asset selected",
+    loading: "Updating…",
+  } : {
+    total: "Общая сумма",
+    frozen: "Заморожено на вкладе",
+    available: "Доступно для вывода",
+    operations: "ОПЕРАЦИИ С АКТИВОМ",
+    buy: "Купить",
+    topup: "Пополнить",
+    withdraw: "Вывести",
+    spend: "Потратить",
+    exchange: "Обменять на IVF",
+    note: "Операции станут доступны после запуска безопасной серверной обработки.",
+    history: "ИСТОРИЯ ОПЕРАЦИЙ",
+    all: "Все",
+    incoming: "Поступления",
+    outgoing: "Списания",
+    empty: "Операций пока нет.",
+    allHistory: "Вся история операций",
+    selected: "Актив выбран",
+    loading: "Обновление…",
+  };
 
   const balance = assetBalance;
 
   return (
-    <section className="wallet-details-panel" style={panelStyle}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-        <div>
-          <div style={{ ...mutedStyle, marginBottom: 5 }}>
-            {isEnglish ? "SELECTED ASSET" : "ВЫБРАННЫЙ АКТИВ"}
-          </div>
-          <h2 style={{ margin: 0, fontSize: 19, fontWeight: 700 }}>
-            {assetCode === "BONUS" ? (isEnglish ? "Bonuses" : "Бонусы") : assetCode}
-          </h2>
-        </div>
-        {assetLoading && (
-          <span style={{ color: "#B7F34D", fontSize: 12 }}>
-            {isEnglish ? "Updating…" : "Обновление…"}
+    <section className="wallet-details-panel">
+      <style>{`
+        .wallet-details-panel {
+          box-sizing: border-box;
+          width: 100%;
+          margin-top: 16px;
+          padding: 18px;
+          color: #F5F5F5;
+          background: #050505;
+          border: 1px solid #303030;
+          border-radius: 20px;
+        }
+        .wallet-details-panel * { box-sizing: border-box; }
+        .wd-asset-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          min-width: 0;
+          margin-bottom: 15px;
+        }
+        .wd-asset-identity {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          min-width: 0;
+        }
+        .wd-asset-symbol {
+          display: grid;
+          place-items: center;
+          width: 42px;
+          height: 42px;
+          flex: 0 0 42px;
+          color: #B7F34D;
+        }
+        .wd-asset-name {
+          min-width: 0;
+          font-size: 21px;
+          font-weight: 800;
+          letter-spacing: -0.035em;
+          line-height: 1.2;
+        }
+        .wd-asset-name small {
+          color: #E5E5E5;
+          font-size: 15px;
+          font-weight: 500;
+          letter-spacing: 0;
+        }
+        .wd-active-pill {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
+          flex: 0 0 auto;
+          padding: 7px 11px;
+          border: 1px solid #A8EA00;
+          border-radius: 999px;
+          color: #B7F34D;
+          background: rgba(167, 224, 0, 0.06);
+          font-size: 12px;
+          font-weight: 750;
+          white-space: nowrap;
+        }
+        .wd-active-pill svg { width: 14px; height: 14px; }
+        .wd-metrics {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 10px;
+        }
+        .wd-metric {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          min-width: 0;
+          min-height: 86px;
+          padding: 12px;
+          border: 1px solid #292929;
+          border-radius: 16px;
+          background: linear-gradient(145deg, #171717, #101010);
+        }
+        .wd-metric-icon {
+          display: grid;
+          place-items: center;
+          width: 39px;
+          height: 39px;
+          flex: 0 0 39px;
+          border-radius: 12px;
+          color: #B7F34D;
+          background: rgba(183, 243, 77, 0.09);
+        }
+        .wd-metric-icon.frozen {
+          color: #C5CBD2;
+          background: rgba(181, 190, 200, 0.1);
+        }
+        .wd-metric-copy { min-width: 0; }
+        .wd-metric-label {
+          color: #B7B7B7;
+          font-size: 12px;
+          line-height: 1.28;
+        }
+        .wd-metric-value {
+          margin-top: 5px;
+          color: #F4F4F4;
+          font-size: 25px;
+          font-weight: 800;
+          line-height: 1;
+          letter-spacing: -0.035em;
+          overflow-wrap: anywhere;
+        }
+        .wd-metric-value.highlight { color: #B7F34D; }
+        .wd-section-heading {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          margin: 18px 0 10px;
+          color: #F4F4F4;
+          font-size: 15px;
+          line-height: 1.2;
+          font-weight: 800;
+        }
+        .wd-section-heading::before {
+          content: "";
+          display: block;
+          width: 6px;
+          height: 25px;
+          flex: 0 0 6px;
+          border-radius: 5px;
+          background: #B7F34D;
+          box-shadow: 0 0 10px rgba(183, 243, 77, 0.14);
+        }
+        .wd-actions {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 10px;
+        }
+        .wd-actions.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .wd-action {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 9px;
+          min-width: 0;
+          min-height: 61px;
+          padding: 8px 10px;
+          border: 1.5px solid #A8EA00;
+          border-radius: 15px;
+          color: #B7F34D;
+          background: rgba(183, 243, 77, 0.025);
+          font: inherit;
+          font-size: 15px;
+          font-weight: 800;
+          line-height: 1.1;
+          text-align: center;
+          white-space: nowrap;
+          opacity: 1;
+          cursor: not-allowed;
+        }
+        .wd-action svg { flex: 0 0 auto; }
+        .wd-action.buy {
+          color: #22313C;
+          border-color: #C9E9F7;
+          background:
+            linear-gradient(135deg, rgba(255,255,255,.92), rgba(207,232,245,.94) 26%, rgba(116,153,174,.9) 50%, rgba(229,246,255,.96) 74%, rgba(150,185,203,.95));
+          box-shadow: inset 0 1px 3px rgba(255,255,255,.9), inset 0 -3px 8px rgba(54,85,105,.24), 0 0 12px rgba(170,220,245,.12);
+          text-shadow: 0 1px 0 rgba(255,255,255,.4);
+        }
+        .wd-action.buy svg { color: #294253; }
+        .wd-action:disabled { opacity: 1; }
+        .wd-action-note {
+          margin: 8px 2px 0;
+          color: #929292;
+          font-size: 11px;
+          line-height: 1.4;
+        }
+        .wd-history-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          margin-bottom: 10px;
+        }
+        .wd-history-head .wd-section-heading { margin: 18px 0 0; }
+        .wd-filters {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex: 0 0 auto;
+        }
+        .wd-filter {
+          min-height: 34px;
+          padding: 6px 12px;
+          border: 1px solid #343434;
+          border-radius: 999px;
+          color: #D0D0D0;
+          background: #080808;
+          font: inherit;
+          font-size: 12px;
+          line-height: 1;
+          white-space: nowrap;
+          cursor: pointer;
+        }
+        .wd-filter.active {
+          color: #B7F34D;
+          border-color: #A8EA00;
+          background: rgba(183, 243, 77, 0.055);
+        }
+        .wd-transactions {
+          overflow: hidden;
+          border: 1px solid #303030;
+          border-radius: 15px;
+          background: #090909;
+        }
+        .wd-transaction-row {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          min-width: 0;
+          padding: 11px 13px;
+        }
+        .wd-transaction-row + .wd-transaction-row {
+          border-top: 1px solid #303030;
+        }
+        .wd-transaction-main {
+          display: flex;
+          align-items: center;
+          gap: 11px;
+          min-width: 0;
+        }
+        .wd-transaction-icon {
+          display: grid;
+          place-items: center;
+          width: 39px;
+          height: 39px;
+          flex: 0 0 39px;
+          border: 1px solid currentColor;
+          border-radius: 50%;
+          color: #B7F34D;
+          background: rgba(183, 243, 77, 0.035);
+        }
+        .wd-transaction-icon svg { stroke: currentColor; stroke-width: 1.8; }
+        .wd-transaction-icon.outgoing {
+          color: #FF4848;
+          background: rgba(255, 72, 72, 0.035);
+        }
+        .wd-transaction-copy { min-width: 0; }
+        .wd-transaction-title {
+          color: #F3F3F3;
+          font-size: 14px;
+          font-weight: 800;
+          line-height: 1.25;
+        }
+        .wd-transaction-subtitle {
+          margin-top: 4px;
+          color: #A6A6A6;
+          font-size: 11px;
+          line-height: 1.25;
+          overflow-wrap: anywhere;
+        }
+        .wd-transaction-amount {
+          flex: 0 0 auto;
+          color: #B7F34D;
+          font-size: 19px;
+          font-weight: 850;
+          line-height: 1.15;
+          text-align: right;
+          white-space: nowrap;
+        }
+        .wd-transaction-amount.outgoing { color: #FF4848; }
+        .wd-empty {
+          display: grid;
+          place-items: center;
+          min-height: 66px;
+          padding: 14px;
+          color: #8F8F8F;
+          font-size: 13px;
+          text-align: center;
+        }
+        .wd-all-history {
+          width: 100%;
+          min-height: 44px;
+          margin-top: 10px;
+          border: 1px solid #3A3A3A;
+          border-radius: 13px;
+          color: #B7F34D;
+          background: transparent;
+          font: inherit;
+          font-size: 13px;
+          font-weight: 800;
+          cursor: pointer;
+        }
+        .wd-error {
+          margin-top: 12px;
+          padding: 11px 13px;
+          border: 1px solid rgba(240, 100, 100, .2);
+          border-radius: 11px;
+          color: #F0A0A0;
+          background: #251515;
+          font-size: 12px;
+        }
+        .wd-history-controls {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 9px;
+          margin: 12px 0;
+        }
+        .wd-history-controls label {
+          display: grid;
+          gap: 5px;
+          color: #999;
+          font-size: 11px;
+        }
+        .wd-history-controls select {
+          width: 100%;
+          min-height: 40px;
+          padding: 0 9px;
+          border: 1px solid #343434;
+          border-radius: 9px;
+          color: #EEE;
+          background: #191919;
+        }
+        .wd-history-list { display: grid; gap: 8px; }
+        .wd-history-item {
+          display: flex;
+          width: 100%;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          padding: 12px;
+          border: 1px solid #292929;
+          border-radius: 12px;
+          color: #F4F4F4;
+          background: #151515;
+          text-align: left;
+          cursor: pointer;
+        }
+        .wd-history-item.selected {
+          border-color: #B7F34D;
+          background: #1A2112;
+        }
+        .wd-history-details {
+          display: grid;
+          gap: 8px;
+          margin-top: 12px;
+          padding: 14px;
+          border: 1px solid #3A3A3A;
+          border-radius: 12px;
+          color: #EEE;
+          background: #171717;
+          font-size: 12px;
+        }
+        .wd-history-details-line {
+          display: flex;
+          justify-content: space-between;
+          gap: 10px;
+        }
+        .wd-back {
+          padding: 7px 11px;
+          border: 1px solid #343434;
+          border-radius: 9px;
+          color: #EDEDED;
+          background: #191919;
+          font-size: 12px;
+          cursor: pointer;
+        }
+        .wd-load-more {
+          width: 100%;
+          min-height: 42px;
+          margin-top: 12px;
+          border: 1px solid #3A3A3A;
+          border-radius: 11px;
+          color: #B7F34D;
+          background: #191919;
+          font-size: 13px;
+          font-weight: 700;
+          cursor: pointer;
+        }
+        @media (max-width: 520px) {
+          .wallet-details-panel {
+            margin-top: 14px;
+            padding: 14px 12px;
+            border-radius: 18px;
+          }
+          .wd-asset-head { margin-bottom: 12px; }
+          .wd-asset-identity { gap: 8px; }
+          .wd-asset-symbol { width: 34px; height: 34px; flex-basis: 34px; }
+          .wd-asset-name { font-size: 18px; }
+          .wd-asset-name small { font-size: 12px; }
+          .wd-active-pill { padding: 6px 8px; font-size: 10px; }
+          .wd-active-pill svg { width: 12px; height: 12px; }
+          .wd-metrics { gap: 6px; }
+          .wd-metric {
+            display: flex;
+            align-items: flex-start;
+            gap: 6px;
+            min-height: 94px;
+            padding: 9px 7px;
+            border-radius: 13px;
+          }
+          .wd-metric-icon {
+            width: 24px;
+            height: 24px;
+            flex-basis: 24px;
+            margin: 1px 0 0;
+            border-radius: 7px;
+          }
+          .wd-metric-icon svg { width: 17px; height: 17px; }
+          .wd-metric-label { font-size: 9px; line-height: 1.2; }
+          .wd-metric-value { margin-top: 6px; font-size: 20px; }
+          .wd-section-heading { margin-top: 16px; font-size: 13px; }
+          .wd-actions { gap: 6px; }
+          .wd-action {
+            flex-direction: row;
+            gap: 4px;
+            min-height: 58px;
+            padding: 6px 3px;
+            border-radius: 12px;
+            font-size: 10px;
+            white-space: nowrap;
+          }
+          .wd-action.buy { gap: 3px; font-size: 9px; }
+          .wd-action.buy svg { width: 18px; height: 18px; }
+          .wd-action svg { width: 19px; height: 19px; }
+          .wd-action-note { font-size: 10px; }
+          .wd-history-head { align-items: flex-start; flex-direction: column; gap: 9px; }
+          .wd-history-head .wd-section-heading { margin-top: 16px; }
+          .wd-filters { width: 100%; gap: 6px; }
+          .wd-filter { min-height: 31px; padding: 5px 10px; font-size: 11px; }
+          .wd-transaction-row { gap: 7px; padding: 10px 9px; }
+          .wd-transaction-main { gap: 8px; }
+          .wd-transaction-icon { width: 33px; height: 33px; flex-basis: 33px; }
+          .wd-transaction-icon svg { width: 19px; height: 19px; }
+          .wd-transaction-title { font-size: 12px; }
+          .wd-transaction-subtitle { font-size: 9px; }
+          .wd-transaction-amount { font-size: 13px; }
+        }
+        @media (max-width: 360px) {
+          .wd-asset-name { font-size: 16px; }
+          .wd-active-pill { font-size: 9px; }
+          .wd-metric { gap: 4px; padding: 8px 5px; }
+          .wd-metric-icon { width: 21px; height: 21px; flex-basis: 21px; }
+          .wd-metric-label { font-size: 8px; }
+          .wd-metric-value { font-size: 17px; }
+          .wd-action { gap: 3px; font-size: 9px; }
+          .wd-action.buy { font-size: 8px; }
+          .wd-filters { gap: 4px; }
+          .wd-filter { padding: 5px 8px; font-size: 10px; }
+          .wd-transaction-amount { font-size: 12px; }
+        }
+      `}</style>
+
+      {/* Название выбранного актива и статус. */}
+      <div className="wd-asset-head">
+        <div className="wd-asset-identity">
+          <span className="wd-asset-symbol">
+            <AssetIcon id={assetCode} size={38} />
           </span>
-        )}
+          <div className="wd-asset-name">
+            {assetCode}
+            <small> — {assetTitles[assetCode][language]}</small>
+          </div>
+        </div>
+
+        <span className="wd-active-pill">
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="m3 8 3.2 3.2L13 4.8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          {mutedText.selected}
+        </span>
       </div>
 
-      <div style={metricGridStyle}>
-        <div style={metricStyle}>
-          <div style={mutedStyle}>{isEnglish ? "TOTAL" : "ВСЕГО"}</div>
-          <div style={{ marginTop: 8, fontSize: 20, fontWeight: 700, overflowWrap: "anywhere" }}>
-            {formatAssetAmount(balance?.total_balance ?? "0", assetCode, language)}
+      {/* Три показателя всегда расположены в одну линию. */}
+      <div className="wd-metrics">
+        <div className="wd-metric">
+          <span className="wd-metric-icon">
+            <AssetIcon id={assetCode} size={23} />
+          </span>
+          <div className="wd-metric-copy">
+            <div className="wd-metric-label">{mutedText.total}</div>
+            <div className="wd-metric-value">
+              {assetLoading && !balance
+                ? "—"
+                : formatAssetAmount(balance?.total_balance ?? "0", assetCode, language)}
+            </div>
           </div>
         </div>
-        <div style={metricStyle}>
-          <div style={mutedStyle}>{isEnglish ? "FROZEN" : "ЗАМОРОЖЕНО"}</div>
-          <div style={{ marginTop: 8, fontSize: 20, fontWeight: 700, overflowWrap: "anywhere" }}>
-            {formatAssetAmount(balance?.frozen_balance ?? "0", assetCode, language)}
+
+        <div className="wd-metric">
+          <span className="wd-metric-icon frozen">
+            <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="4" y="10" width="16" height="11" rx="2" />
+              <path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" />
+            </svg>
+          </span>
+          <div className="wd-metric-copy">
+            <div className="wd-metric-label">{mutedText.frozen}</div>
+            <div className="wd-metric-value">
+              {assetLoading && !balance
+                ? "—"
+                : formatAssetAmount(balance?.frozen_balance ?? "0", assetCode, language)}
+            </div>
           </div>
         </div>
-        <div style={metricStyle}>
-          <div style={mutedStyle}>{isEnglish ? "AVAILABLE" : "ДОСТУПНО"}</div>
-          <div style={{ marginTop: 8, color: "#B7F34D", fontSize: 20, fontWeight: 700, overflowWrap: "anywhere" }}>
-            {formatAssetAmount(balance?.available_balance ?? "0", assetCode, language)}
+
+        <div className="wd-metric">
+          <span className="wd-metric-icon">
+            <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="m12 3 9 5-9 5-9-5 9-5Z" />
+              <path d="m3 12 9 5 9-5M3 16l9 5 9-5" />
+            </svg>
+          </span>
+          <div className="wd-metric-copy">
+            <div className="wd-metric-label">{mutedText.available}</div>
+            <div className="wd-metric-value highlight">
+              {assetLoading && !balance
+                ? "—"
+                : formatAssetAmount(balance?.available_balance ?? "0", assetCode, language)}
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Операционные кнопки пока отображаются как недоступные.
-          Серверные механизмы пополнения/вывода ещё не подключены. */}
+      {/* Операции: визуально повторяют утверждённый референс.
+          Все кнопки остаются отключёнными до реализации серверной обработки. */}
       {!historyOpen && (
-        <div style={{ marginTop: 16 }}>
-          <div style={{ ...mutedStyle, marginBottom: 9 }}>
-            {isEnglish ? "ACTIONS" : "ОПЕРАЦИИ"}
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(125px, 1fr))", gap: 9 }}>
+        <>
+          <h3 className="wd-section-heading">{mutedText.operations}</h3>
+          <div className={`wd-actions ${isBonus ? "two" : ""}`}>
+            {isIVF && (
+              <button
+                type="button"
+                disabled
+                className="wd-action buy"
+                aria-label={isEnglish ? "Buy IVF is not available yet" : "Покупка IVF пока недоступна"}
+                title={isEnglish ? "Not available yet" : "Пока недоступно"}
+              >
+                <WalletActionIcon type="buy" />
+                <span>{mutedText.buy} IVF</span>
+                <span aria-hidden="true">🔒</span>
+              </button>
+            )}
+
             {isBonus ? (
               <>
-                <button type="button" disabled style={actionButtonStyle}>
-                  {isEnglish ? "Spend bonuses" : "Потратить"}
+                <button type="button" disabled className="wd-action">
+                  <WalletActionIcon type="spend" />
+                  <span>{mutedText.spend}</span>
                 </button>
-                <button type="button" disabled style={actionButtonStyle}>
-                  {isEnglish ? "Exchange to IVF" : "Обменять на IVF"}
+                <button type="button" disabled className="wd-action">
+                  <WalletActionIcon type="exchange" />
+                  <span>{mutedText.exchange}</span>
                 </button>
               </>
             ) : (
               <>
-                <button type="button" disabled style={actionButtonStyle}>
-                  {isEnglish ? "Top up" : "Пополнить"}
+                <button type="button" disabled className="wd-action">
+                  <WalletActionIcon type="topup" />
+                  <span>{mutedText.topup}</span>
                 </button>
-                <button type="button" disabled style={actionButtonStyle}>
-                  {isEnglish ? "Withdraw" : "Вывести"}
+                <button type="button" disabled className="wd-action">
+                  <WalletActionIcon type="withdraw" />
+                  <span>{mutedText.withdraw}</span>
                 </button>
-                {isIVF && (
-                  <button
-                    type="button"
-                    disabled
-                    aria-label={isEnglish ? "Buy IVF is not available yet" : "Покупка IVF пока недоступна"}
-                    style={{ ...actionButtonStyle, borderColor: "#3B4650", color: "#8B969F" }}
-                  >
-                    ❄ {isEnglish ? "Buy IVF" : "Купить IVF"}
-                  </button>
-                )}
               </>
             )}
           </div>
-          <div style={{ ...mutedStyle, marginTop: 8, letterSpacing: 0 }}>
-            {isEnglish
-              ? "Wallet operations will be enabled after their secure processing is implemented."
-              : "Операции станут доступны после подключения безопасной серверной обработки."}
-          </div>
-        </div>
+          <p className="wd-action-note">{mutedText.note}</p>
+        </>
       )}
 
       {assetError && (
-        <div role="alert" style={{ marginTop: 14, padding: 12, borderRadius: 10, background: "#251515", color: "#F0A0A0", fontSize: 13 }}>
+        <div role="alert" className="wd-error">
           {assetError}
         </div>
       )}
 
+      {/* История выбранного актива: фильтр, список и переход ко всей истории. */}
       {!historyOpen && (
-        <div style={{ marginTop: 22 }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 10 }}>
-            <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>
-              {isEnglish ? "RECENT ACTIVITY" : "ПОСЛЕДНИЕ ОПЕРАЦИИ"}
-            </h3>
-            <span style={mutedStyle}>{recentTransactions.length}/3</span>
+        <>
+          <div className="wd-history-head">
+            <h3 className="wd-section-heading">{mutedText.history}</h3>
+            <div className="wd-filters" aria-label={isEnglish ? "Transaction direction" : "Фильтр операций"}>
+              {([
+                ["all", mutedText.all],
+                ["incoming", mutedText.incoming],
+                ["outgoing", mutedText.outgoing],
+              ] as const).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={`wd-filter ${recentDirection === value ? "active" : ""}`}
+                  aria-pressed={recentDirection === value}
+                  onClick={() => setRecentDirection(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
 
-          {assetLoading && recentTransactions.length === 0 ? (
-            <div style={{ padding: 16, color: "#999999", fontSize: 13 }}>
-              {isEnglish ? "Loading transactions…" : "Загружаем операции…"}
-            </div>
-          ) : recentTransactions.length === 0 ? (
-            <div style={{ padding: 16, border: "1px solid #292929", borderRadius: 12, color: "#999999", fontSize: 13 }}>
-              {isEnglish ? "No transactions yet." : "Операций пока нет."}
-            </div>
-          ) : (
-            <div style={{ display: "grid", gap: 8 }}>
-              {recentTransactions.map((transaction) => {
+          <div className="wd-transactions">
+            {assetLoading && recentTransactions.length === 0 ? (
+              <div className="wd-empty">
+                {isEnglish ? "Loading transactions…" : "Загружаем операции…"}
+              </div>
+            ) : visibleRecentTransactions.length === 0 ? (
+              <div className="wd-empty">
+                {recentDirection === "all"
+                  ? mutedText.empty
+                  : (isEnglish
+                      ? "No transactions for this filter."
+                      : "По этому фильтру операций нет.")}
+              </div>
+            ) : (
+              visibleRecentTransactions.map((transaction) => {
                 const incoming = transaction.direction === "incoming";
                 const sign = incoming ? "+" : "−";
+                const directionTitle = incoming
+                  ? (isEnglish ? "Incoming" : "Поступление")
+                  : (isEnglish ? "Outgoing" : "Списание");
+
                 return (
-                  <div key={transaction.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "12px 10px", border: "1px solid #292929", borderRadius: 12, background: "#151515" }}>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: 13, fontWeight: 600, overflowWrap: "anywhere" }}>
-                        {operationTitle(transaction, language)}
-                      </div>
-                      <div style={{ ...mutedStyle, marginTop: 4, letterSpacing: 0 }}>
-                        {formatTransactionDate(transaction.created_at, language)} · {transactionStatus(transaction.status, language)}
+                  <div key={transaction.id} className="wd-transaction-row">
+                    <div className="wd-transaction-main">
+                      <TransactionDirectionIcon incoming={incoming} />
+                      <div className="wd-transaction-copy">
+                        <div className="wd-transaction-title">{directionTitle}</div>
+                        <div className="wd-transaction-subtitle">
+                          {formatShortDate(transaction.created_at)} · {operationTitle(transaction, language)}
+                        </div>
                       </div>
                     </div>
-                    <div style={{ flexShrink: 0, color: incoming ? "#B7F34D" : "#F1F1F1", fontSize: 13, fontWeight: 700, textAlign: "right" }}>
+                    <div className={`wd-transaction-amount ${incoming ? "" : "outgoing"}`}>
                       {sign}{formatAssetAmount(transaction.amount, assetCode, language)} {assetCode}
                     </div>
                   </div>
                 );
-              })}
-            </div>
-          )}
+              })
+            )}
+          </div>
 
-          <button
-            type="button"
-            onClick={openHistory}
-            style={{ width: "100%", minHeight: 44, marginTop: 12, border: "1px solid #3A3A3A", borderRadius: 12, background: "transparent", color: "#B7F34D", fontSize: 13, fontWeight: 700, cursor: "pointer" }}
-          >
-            {isEnglish ? "View all transactions" : "Вся история операций"}
+          <button type="button" className="wd-all-history" onClick={openHistory}>
+            {mutedText.allHistory}
           </button>
-        </div>
+        </>
       )}
 
+      {/* Полный экран истории операций. */}
       {historyOpen && (
         <div style={{ marginTop: 18 }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 14 }}>
-            <h3 style={{ margin: 0, fontSize: 16 }}>
+            <h3 className="wd-section-heading" style={{ margin: 0 }}>
               {isEnglish ? "TRANSACTION HISTORY" : "ИСТОРИЯ ОПЕРАЦИЙ"}
             </h3>
             <button
               type="button"
+              className="wd-back"
               onClick={() => {
                 setHistoryOpen(false);
                 setSelectedTransaction(null);
               }}
-              style={{ border: "1px solid #343434", borderRadius: 9, padding: "7px 10px", background: "#191919", color: "#EDEDED", cursor: "pointer", fontSize: 12 }}
             >
               {isEnglish ? "Back" : "Назад"}
             </button>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(135px, 1fr))", gap: 8, marginBottom: 12 }}>
-            <label style={{ display: "grid", gap: 5, color: "#999999", fontSize: 11 }}>
+          <div className="wd-history-controls">
+            <label>
               {isEnglish ? "DIRECTION" : "НАПРАВЛЕНИЕ"}
               <select
                 value={historyDirection}
                 onChange={(event) => changeDirection(event.target.value as "all" | "incoming" | "outgoing")}
-                style={{ width: "100%", minHeight: 40, padding: "0 9px", border: "1px solid #343434", borderRadius: 9, background: "#191919", color: "#EEEEEE" }}
               >
                 <option value="all">{isEnglish ? "All" : "Все"}</option>
                 <option value="incoming">{isEnglish ? "Incoming" : "Входящие"}</option>
                 <option value="outgoing">{isEnglish ? "Outgoing" : "Исходящие"}</option>
               </select>
             </label>
-            <label style={{ display: "grid", gap: 5, color: "#999999", fontSize: 11 }}>
+            <label>
               {isEnglish ? "PERIOD" : "ПЕРИОД"}
               <select
                 value={historyPeriod}
                 onChange={(event) => changePeriod(event.target.value as "today" | "week" | "month" | "all")}
-                style={{ width: "100%", minHeight: 40, padding: "0 9px", border: "1px solid #343434", borderRadius: 9, background: "#191919", color: "#EEEEEE" }}
               >
                 <option value="today">{isEnglish ? "Today" : "Сегодня"}</option>
                 <option value="week">{isEnglish ? "7 days" : "7 дней"}</option>
@@ -763,38 +1394,46 @@ function WalletDetailsPanel({
           </div>
 
           {historyError && (
-            <div role="alert" style={{ marginBottom: 10, padding: 11, borderRadius: 9, background: "#251515", color: "#F0A0A0", fontSize: 13 }}>
+            <div role="alert" className="wd-error">
               {historyError}
             </div>
           )}
 
           {historyTransactions.length === 0 && !historyLoading ? (
-            <div style={{ padding: 16, border: "1px solid #292929", borderRadius: 12, color: "#999999", fontSize: 13 }}>
-              {isEnglish ? "No transactions for the selected filters." : "По выбранным фильтрам операций нет."}
+            <div className="wd-transactions">
+              <div className="wd-empty">
+                {isEnglish
+                  ? "No transactions for the selected filters."
+                  : "По выбранным фильтрам операций нет."}
+              </div>
             </div>
           ) : (
-            <div style={{ display: "grid", gap: 8 }}>
+            <div className="wd-history-list">
               {historyTransactions.map((transaction) => {
                 const incoming = transaction.direction === "incoming";
                 const sign = incoming ? "+" : "−";
                 const isSelected = selectedTransaction?.id === transaction.id;
+
                 return (
                   <button
                     key={transaction.id}
                     type="button"
+                    className={`wd-history-item ${isSelected ? "selected" : ""}`}
                     onClick={() => setSelectedTransaction(isSelected ? null : transaction)}
                     aria-expanded={isSelected}
-                    style={{ display: "flex", width: "100%", alignItems: "center", justifyContent: "space-between", gap: 12, padding: 12, border: `1px solid ${isSelected ? "#B7F34D" : "#292929"}`, borderRadius: 12, background: isSelected ? "#1A2112" : "#151515", color: "#F4F4F4", textAlign: "left", cursor: "pointer" }}
                   >
-                    <span style={{ minWidth: 0 }}>
-                      <span style={{ display: "block", fontSize: 13, fontWeight: 600, overflowWrap: "anywhere" }}>
-                        {operationTitle(transaction, language)}
-                      </span>
-                      <span style={{ display: "block", marginTop: 4, color: "#999999", fontSize: 11 }}>
-                        {formatTransactionDate(transaction.created_at, language)}
+                    <span className="wd-transaction-main">
+                      <TransactionDirectionIcon incoming={incoming} />
+                      <span className="wd-transaction-copy">
+                        <span className="wd-transaction-title">
+                          {operationTitle(transaction, language)}
+                        </span>
+                        <span className="wd-transaction-subtitle">
+                          {formatShortDate(transaction.created_at)} · {transactionStatus(transaction.status, language)}
+                        </span>
                       </span>
                     </span>
-                    <span style={{ flexShrink: 0, color: incoming ? "#B7F34D" : "#F1F1F1", fontSize: 13, fontWeight: 700 }}>
+                    <span className={`wd-transaction-amount ${incoming ? "" : "outgoing"}`}>
                       {sign}{formatAssetAmount(transaction.amount, assetCode, language)} {assetCode}
                     </span>
                   </button>
@@ -804,50 +1443,48 @@ function WalletDetailsPanel({
           )}
 
           {selectedTransaction && (
-            <div style={{ marginTop: 12, padding: 14, border: "1px solid #3A3A3A", borderRadius: 12, background: "#171717" }}>
-              <div style={{ fontWeight: 700, marginBottom: 10 }}>
+            <div className="wd-history-details">
+              <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 2 }}>
                 {isEnglish ? "Transaction details" : "Детали операции"}
               </div>
-              <div style={{ display: "grid", gap: 8, fontSize: 12 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
-                  <span style={mutedStyle}>{isEnglish ? "Status" : "Статус"}</span>
-                  <span>{transactionStatus(selectedTransaction.status, language)}</span>
-                </div>
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
-                  <span style={mutedStyle}>{isEnglish ? "Amount" : "Сумма"}</span>
-                  <strong>{formatAssetAmount(selectedTransaction.amount, assetCode, language)} {assetCode}</strong>
-                </div>
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
-                  <span style={mutedStyle}>{isEnglish ? "Fee" : "Комиссия"}</span>
-                  <span>{formatAssetAmount(selectedTransaction.fee, assetCode, language)} {assetCode}</span>
-                </div>
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
-                  <span style={mutedStyle}>{isEnglish ? "Created" : "Создана"}</span>
-                  <span style={{ textAlign: "right" }}>{formatTransactionDate(selectedTransaction.created_at, language)}</span>
-                </div>
-                {selectedTransaction.completed_at && (
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
-                    <span style={mutedStyle}>{isEnglish ? "Completed" : "Завершена"}</span>
-                    <span style={{ textAlign: "right" }}>{formatTransactionDate(selectedTransaction.completed_at, language)}</span>
-                  </div>
-                )}
-                {selectedTransaction.reference_code && (
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
-                    <span style={mutedStyle}>{isEnglish ? "Reference" : "Номер операции"}</span>
-                    <span style={{ textAlign: "right", overflowWrap: "anywhere" }}>{selectedTransaction.reference_code}</span>
-                  </div>
-                )}
-                {selectedTransaction.description && (
-                  <div style={{ paddingTop: 8, borderTop: "1px solid #303030", color: "#C5C5C5", lineHeight: 1.5 }}>
-                    {selectedTransaction.description}
-                  </div>
-                )}
+              <div className="wd-history-details-line">
+                <span style={{ color: "#999" }}>{isEnglish ? "Status" : "Статус"}</span>
+                <span>{transactionStatus(selectedTransaction.status, language)}</span>
               </div>
+              <div className="wd-history-details-line">
+                <span style={{ color: "#999" }}>{isEnglish ? "Amount" : "Сумма"}</span>
+                <strong>{formatAssetAmount(selectedTransaction.amount, assetCode, language)} {assetCode}</strong>
+              </div>
+              <div className="wd-history-details-line">
+                <span style={{ color: "#999" }}>{isEnglish ? "Fee" : "Комиссия"}</span>
+                <span>{formatAssetAmount(selectedTransaction.fee, assetCode, language)} {assetCode}</span>
+              </div>
+              <div className="wd-history-details-line">
+                <span style={{ color: "#999" }}>{isEnglish ? "Created" : "Создана"}</span>
+                <span style={{ textAlign: "right" }}>{formatTransactionDate(selectedTransaction.created_at, language)}</span>
+              </div>
+              {selectedTransaction.completed_at && (
+                <div className="wd-history-details-line">
+                  <span style={{ color: "#999" }}>{isEnglish ? "Completed" : "Завершена"}</span>
+                  <span style={{ textAlign: "right" }}>{formatTransactionDate(selectedTransaction.completed_at, language)}</span>
+                </div>
+              )}
+              {selectedTransaction.reference_code && (
+                <div className="wd-history-details-line">
+                  <span style={{ color: "#999" }}>{isEnglish ? "Reference" : "Номер операции"}</span>
+                  <span style={{ textAlign: "right", overflowWrap: "anywhere" }}>{selectedTransaction.reference_code}</span>
+                </div>
+              )}
+              {selectedTransaction.description && (
+                <div style={{ paddingTop: 8, borderTop: "1px solid #303030", color: "#C5C5C5", lineHeight: 1.5 }}>
+                  {selectedTransaction.description}
+                </div>
+              )}
             </div>
           )}
 
           {historyLoading && (
-            <div style={{ padding: 14, color: "#999999", textAlign: "center", fontSize: 12 }}>
+            <div className="wd-empty">
               {isEnglish ? "Loading…" : "Загрузка…"}
             </div>
           )}
@@ -855,8 +1492,8 @@ function WalletDetailsPanel({
           {!historyLoading && historyHasMore && (
             <button
               type="button"
+              className="wd-load-more"
               onClick={() => void loadHistory(false)}
-              style={{ width: "100%", minHeight: 42, marginTop: 12, border: "1px solid #3A3A3A", borderRadius: 11, background: "#191919", color: "#B7F34D", fontSize: 13, fontWeight: 700, cursor: "pointer" }}
             >
               {isEnglish ? "Load more" : "Загрузить ещё"}
             </button>
@@ -1245,4 +1882,3 @@ export default function WalletFlipCard({
     </section>
   );
 }
-
