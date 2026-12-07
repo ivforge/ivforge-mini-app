@@ -875,7 +875,8 @@ function WalletDetailsPanel({
         }
         .wd-action svg { flex: 0 0 auto; }
         .wd-action.buy,
-        .wd-action.earn {
+        .wd-action.earn,
+        .wd-action.locked {
           color: #22313C;
           border-color: #C9E9F7;
           background:
@@ -884,7 +885,8 @@ function WalletDetailsPanel({
           text-shadow: 0 1px 0 rgba(255,255,255,.4);
         }
         .wd-action.buy svg,
-        .wd-action.earn svg { color: #294253; }
+        .wd-action.earn svg,
+        .wd-action.locked svg { color: #294253; }
         .wd-action:disabled { opacity: 1; }
         .wd-action-note {
           margin: 8px 2px 0;
@@ -1140,9 +1142,11 @@ function WalletDetailsPanel({
             white-space: nowrap;
           }
           .wd-action.buy,
-          .wd-action.earn { gap: 3px; font-size: 9px; }
+          .wd-action.earn,
+          .wd-action.locked { gap: 3px; font-size: 9px; }
           .wd-action.buy svg,
-          .wd-action.earn svg { width: 18px; height: 18px; }
+          .wd-action.earn svg,
+          .wd-action.locked svg { width: 18px; height: 18px; }
           .wd-action svg { width: 19px; height: 19px; }
           .wd-action-note { font-size: 10px; }
           .wd-history-head { align-items: flex-start; flex-direction: column; gap: 9px; }
@@ -1167,7 +1171,8 @@ function WalletDetailsPanel({
           .wd-metric-value { font-size: 20px; }
           .wd-action { gap: 3px; font-size: 9px; }
           .wd-action.buy,
-          .wd-action.earn { font-size: 8px; }
+          .wd-action.earn,
+          .wd-action.locked { font-size: 8px; }
           .wd-filters { gap: 4px; }
           .wd-filter { padding: 5px 8px; font-size: 10px; }
           .wd-transaction-amount { font-size: 12px; }
@@ -1278,9 +1283,16 @@ function WalletDetailsPanel({
               </>
             ) : (
               <>
-                <button type="button" disabled className="wd-action">
+                <button
+                  type="button"
+                  disabled
+                  className="wd-action locked"
+                  aria-label={isEnglish ? "Top up is not available yet" : "Пополнение пока недоступно"}
+                  title={isEnglish ? "Not available yet" : "Пока недоступно"}
+                >
                   <WalletActionIcon type="topup" />
                   <span>{mutedText.topup}</span>
+                  <span aria-hidden="true">🔒</span>
                 </button>
                 <button type="button" disabled className="wd-action">
                   <WalletActionIcon type="withdraw" />
