@@ -445,7 +445,7 @@ function TransactionDirectionIcon({
 function WalletActionIcon({
   type,
 }: {
-  type: "buy" | "topup" | "withdraw" | "spend" | "exchange";
+  type: "buy" | "earn" | "topup" | "withdraw" | "spend" | "exchange";
 }) {
   const common = {
     viewBox: "0 0 24 24",
@@ -466,6 +466,17 @@ function WalletActionIcon({
         <circle cx="10" cy="20" r="1" />
         <circle cx="18" cy="20" r="1" />
         <path d="M12 10h5M14.5 7.5v5" />
+      </svg>
+    );
+  }
+
+  // Иконка будущего заработка — растущий график.
+  if (type === "earn") {
+    return (
+      <svg {...common}>
+        <path d="M3 20h18" />
+        <path d="m5 15 5-5 4 3 6-7" />
+        <path d="M14 6h6v6" />
       </svg>
     );
   }
@@ -664,6 +675,7 @@ function WalletDetailsPanel({
     available: "Available to withdraw",
     operations: "ASSET ACTIONS",
     buy: "Buy",
+    earn: "Earn",
     topup: "Top up",
     withdraw: "Withdraw",
     spend: "Spend",
@@ -683,6 +695,7 @@ function WalletDetailsPanel({
     available: "Доступно для вывода",
     operations: "ОПЕРАЦИИ С АКТИВОМ",
     buy: "Купить",
+    earn: "Заработать",
     topup: "Пополнить",
     withdraw: "Вывести",
     spend: "Потратить",
@@ -861,7 +874,8 @@ function WalletDetailsPanel({
           cursor: not-allowed;
         }
         .wd-action svg { flex: 0 0 auto; }
-        .wd-action.buy {
+        .wd-action.buy,
+        .wd-action.earn {
           color: #22313C;
           border-color: #C9E9F7;
           background:
@@ -869,7 +883,8 @@ function WalletDetailsPanel({
           box-shadow: inset 0 1px 3px rgba(255,255,255,.9), inset 0 -3px 8px rgba(54,85,105,.24), 0 0 12px rgba(170,220,245,.12);
           text-shadow: 0 1px 0 rgba(255,255,255,.4);
         }
-        .wd-action.buy svg { color: #294253; }
+        .wd-action.buy svg,
+        .wd-action.earn svg { color: #294253; }
         .wd-action:disabled { opacity: 1; }
         .wd-action-note {
           margin: 8px 2px 0;
@@ -1124,8 +1139,10 @@ function WalletDetailsPanel({
             font-size: 10px;
             white-space: nowrap;
           }
-          .wd-action.buy { gap: 3px; font-size: 9px; }
-          .wd-action.buy svg { width: 18px; height: 18px; }
+          .wd-action.buy,
+          .wd-action.earn { gap: 3px; font-size: 9px; }
+          .wd-action.buy svg,
+          .wd-action.earn svg { width: 18px; height: 18px; }
           .wd-action svg { width: 19px; height: 19px; }
           .wd-action-note { font-size: 10px; }
           .wd-history-head { align-items: flex-start; flex-direction: column; gap: 9px; }
@@ -1149,7 +1166,8 @@ function WalletDetailsPanel({
           .wd-metric-label { font-size: 11px; }
           .wd-metric-value { font-size: 20px; }
           .wd-action { gap: 3px; font-size: 9px; }
-          .wd-action.buy { font-size: 8px; }
+          .wd-action.buy,
+          .wd-action.earn { font-size: 8px; }
           .wd-filters { gap: 4px; }
           .wd-filter { padding: 5px 8px; font-size: 10px; }
           .wd-transaction-amount { font-size: 12px; }
@@ -1268,6 +1286,19 @@ function WalletDetailsPanel({
                   <WalletActionIcon type="withdraw" />
                   <span>{mutedText.withdraw}</span>
                 </button>
+                {!isIVF && (
+                  <button
+                    type="button"
+                    disabled
+                    className="wd-action earn"
+                    aria-label={isEnglish ? "Earn is not available yet" : "Заработать пока недоступно"}
+                    title={isEnglish ? "Not available yet" : "Пока недоступно"}
+                  >
+                    <WalletActionIcon type="earn" />
+                    <span>{mutedText.earn}</span>
+                    <span aria-hidden="true">🔒</span>
+                  </button>
+                )}
               </>
             )}
           </div>
