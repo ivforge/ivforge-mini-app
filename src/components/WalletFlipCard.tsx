@@ -3,6 +3,7 @@ import {
   getWalletAsset,
   getWalletBalances,
   getWalletHistory,
+  createRubWithdrawal,
   type WalletAssetCode,
   type WalletBalance,
   type WalletHistoryCursor,
@@ -361,10 +362,11 @@ function transactionStatus(
   language: "ru" | "en"
 ): string {
   const labels: Record<string, { ru: string; en: string }> = {
-    pending: { ru: "В обработке", en: "Pending" },
+    pending: { ru: "На рассмотрении", en: "Under review" },
     completed: { ru: "Выполнена", en: "Completed" },
     failed: { ru: "Ошибка", en: "Failed" },
     cancelled: { ru: "Отменена", en: "Cancelled" },
+    rejected: { ru: "Отклонена", en: "Rejected" },
   };
 
   return labels[status]?.[language] ?? status;
@@ -515,10 +517,12 @@ function WalletDetailsPanel({
   sessionToken,
   assetCode,
   language,
+  onWalletUpdated,
 }: {
   sessionToken?: string;
   assetCode: WalletAssetCode;
   language: "ru" | "en";
+  onWalletUpdated?: () => void;
 }) {
   const [assetBalance, setAssetBalance] = useState<WalletBalance | null>(null);
   const [recentTransactions, setRecentTransactions] = useState<WalletTransaction[]>([]);
@@ -536,8 +540,7 @@ function WalletDetailsPanel({
   const [selectedTransaction, setSelectedTransaction] = useState<WalletTransaction | null>(null);
   const [recentDirection, setRecentDirection] = useState<"all" | "incoming" | "outgoing">("all");
 
-  // Состояние демонстрационного окна вывода RUB.
-  // Пока форма не отправляет деньги и не создаёт серверную заявку.
+  // Состояние модального окна и отправки реальной заявки на вывод RUB.
   const [withdrawModalOpen, setWithdrawModalOpen] = useState(false);
   const [withdrawMethod, setWithdrawMethod] = useState<"sbp" | "card" | "cash">("sbp");
   const [withdrawAmount, setWithdrawAmount] = useState("");
@@ -549,6 +552,9 @@ function WalletDetailsPanel({
   const [withdrawFullName, setWithdrawFullName] = useState("");
   const [withdrawFormError, setWithdrawFormError] = useState<string | null>(null);
   const [withdrawFormNotice, setWithdrawFormNotice] = useState<string | null>(null);
+  const [withdrawSubmitting, setWithdrawSubmitting] = useState(false);
+  const [withdrawSuccessReference, setWithdrawSuccessReference] = useState<string | null>(null);
+  const [withdrawIdempotency, setWithdrawIdempotency] = useState<{ fingerprint: string; key: string } | null>(null);
 
   const isEnglish = language === "en";
   const isBonus = assetCode === "BONUS";
@@ -580,15 +586,32 @@ function WalletDetailsPanel({
     return () => window.removeEventListener("keydown", handleEscape);
   }, [withdrawModalOpen]);
 
-  // Проверка формы для визуального прототипа.
-  // Реальная отправка заявки появится после подключения безопасной серверной обработки.
-  function handleWithdrawPreviewSubmit() {
-    const available = Number(assetBalance?.available_balance ?? "0");
-    const amount = Number(withdrawAmount.replace(/\s/g, "").replace(",", "."));
-    const phoneDigits = withdrawPhone.replace(/\D/g, "");
+  // Отправляем заявку на вывод RUB через защищённую Edge Function.
+  // Ключ идемпотентности сохраняется при повторе того же запроса,
+  // чтобы потерянный ответ сети не создал вторую заявку.
+  async function handleWithdrawSubmit() {
+    if (withdrawSubmitting) return;
 
     setWithdrawFormError(null);
     setWithdrawFormNotice(null);
+
+    if (!sessionToken) {
+      setWithdrawFormError(
+        isEnglish
+          ? "Your secure session is not available. Reopen the app."
+          : "Защищённая сессия недоступна. Переоткрой приложение."
+      );
+      return;
+    }
+
+    const normalizedAmount = withdrawAmount.trim().replace(/\s/g, "").replace(",", ".");
+    if (!/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/.test(normalizedAmount)) {
+      setWithdrawFormError(isEnglish ? "Enter a valid amount with up to 2 decimal places." : "Укажи корректную сумму, не более двух знаков после запятой.");
+      return;
+    }
+
+    const amount = Number(normalizedAmount);
+    const available = Number(assetBalance?.available_balance ?? "0");
 
     if (!Number.isFinite(amount) || amount <= 0) {
       setWithdrawFormError(isEnglish ? "Enter an amount greater than zero." : "Укажи сумму больше нуля.");
@@ -600,35 +623,129 @@ function WalletDetailsPanel({
       return;
     }
 
+    let recipient: Record<string, string>;
+
     if (withdrawMethod === "sbp") {
-      const bankIsValid = Boolean(withdrawBank) && (withdrawBank !== "other" || withdrawOtherBank.trim().length > 1);
-      if (phoneDigits.length !== 11 || !["7", "8"].includes(phoneDigits[0]) || !bankIsValid) {
+      const phoneDigits = withdrawPhone.replace(/\D/g, "");
+      const bankName = withdrawBank === "other"
+        ? withdrawOtherBank.trim()
+        : ({
+            sberbank: "Сбербанк",
+            tbank: "Т-Банк",
+            vtb: "ВТБ",
+            alfabank: "Альфа-Банк",
+          } as Record<string, string>)[withdrawBank] ?? "";
+
+      if (phoneDigits.length !== 11 || !["7", "8"].includes(phoneDigits[0]) || !bankName || bankName.length > 80) {
         setWithdrawFormError(isEnglish ? "Enter a valid phone number and select a bank." : "Укажи корректный номер телефона и выбери банк.");
         return;
       }
-    }
 
-    if (withdrawMethod === "card") {
+      recipient = {
+        phone: withdrawPhone,
+        bank_name: bankName,
+      };
+    } else if (withdrawMethod === "card") {
       const cardDigits = withdrawCardNumber.replace(/\D/g, "");
-      if (cardDigits.length < 16 || cardDigits.length > 19 || withdrawCardHolder.trim().length < 3) {
-        setWithdrawFormError(isEnglish ? "Check the card number and cardholder name." : "Проверь номер карты и имя владельца.");
+      const cardholderParts = withdrawCardHolder.trim().split(/\s+/).filter(Boolean);
+
+      // Проверка контрольной суммы номера карты (Luhn).
+      let checksum = 0;
+      let doubleDigit = false;
+      for (let index = cardDigits.length - 1; index >= 0; index--) {
+        let digit = Number(cardDigits[index]);
+        if (doubleDigit) {
+          digit *= 2;
+          if (digit > 9) digit -= 9;
+        }
+        checksum += digit;
+        doubleDigit = !doubleDigit;
+      }
+
+      if (cardDigits.length < 16 || cardDigits.length > 19 || checksum % 10 !== 0 || cardholderParts.length < 2 || cardholderParts.length > 3) {
+        setWithdrawFormError(isEnglish ? "Check the card number and enter the cardholder's first and last name." : "Проверь номер карты и укажи имя и фамилию владельца.");
         return;
       }
-    }
 
-    if (withdrawMethod === "cash") {
+      recipient = {
+        card_number: withdrawCardNumber,
+        cardholder_name: withdrawCardHolder.trim(),
+      };
+    } else {
       const nameParts = withdrawFullName.trim().split(/\s+/).filter(Boolean);
-      if (nameParts.length < 3 || phoneDigits.length !== 11 || !["7", "8"].includes(phoneDigits[0])) {
-        setWithdrawFormError(isEnglish ? "Enter your full name and a valid phone number." : "Укажи фамилию, имя, отчество и корректный номер телефона.");
+      const phoneDigits = withdrawPhone.replace(/\D/g, "");
+
+      if (nameParts.length !== 3 || phoneDigits.length !== 11 || !["7", "8"].includes(phoneDigits[0])) {
+        setWithdrawFormError(isEnglish ? "Enter your full name (three parts) and a valid phone number." : "Укажи фамилию, имя, отчество и корректный номер телефона.");
         return;
       }
+
+      recipient = {
+        full_name: withdrawFullName.trim(),
+        phone: withdrawPhone,
+        city: "Сыктывкар",
+      };
     }
 
-    setWithdrawFormNotice(
-      isEnglish
-        ? "The form is filled in correctly. Sending and reserving funds will be enabled after secure server processing is connected."
-        : "Форма заполнена корректно. Отправка заявки и резервирование средств будут подключены на следующем этапе."
-    );
+    const amountForServer = amount.toFixed(2);
+    const fingerprint = JSON.stringify({
+      asset_code: "RUB",
+      amount: amountForServer,
+      method: withdrawMethod,
+      recipient,
+    });
+
+    let idempotencyKey = withdrawIdempotency?.key;
+    if (!withdrawIdempotency || withdrawIdempotency.fingerprint !== fingerprint) {
+      idempotencyKey = crypto.randomUUID();
+      setWithdrawIdempotency({ fingerprint, key: idempotencyKey });
+    }
+
+    setWithdrawSubmitting(true);
+
+    try {
+      const result = await createRubWithdrawal(sessionToken, {
+        asset_code: "RUB",
+        amount: amountForServer,
+        method: withdrawMethod,
+        recipient,
+        idempotency_key: idempotencyKey!,
+      });
+
+      const referenceCode = result.transaction.reference_code;
+      setWithdrawSuccessReference(referenceCode);
+      setWithdrawIdempotency(null);
+      closeWithdrawModal();
+
+      // Обновляем подробный баланс и последние операции.
+      try {
+        const refreshed = await getWalletAsset(sessionToken, assetCode);
+        setAssetBalance(refreshed.balance);
+        setRecentTransactions(refreshed.transactions);
+      } catch (refreshError) {
+        console.error("IVFORGE wallet refresh after withdrawal failed:", refreshError);
+      }
+
+      // Обновляем баланс на верхней карточке кошелька.
+      onWalletUpdated?.();
+
+      // Если пользователь находится на экране полной истории,
+      // обновляем её с первой страницы.
+      if (historyOpen) {
+        setHistoryTransactions([]);
+        setHistoryCursor(null);
+        setHistoryHasMore(false);
+        void loadHistory(true, historyDirection, historyPeriod);
+      }
+    } catch (error: unknown) {
+      setWithdrawFormError(
+        error instanceof Error
+          ? error.message
+          : (isEnglish ? "Could not submit the withdrawal request." : "Не удалось отправить заявку на вывод.")
+      );
+    } finally {
+      setWithdrawSubmitting(false);
+    }
   }
 
   // Загружаем баланс выбранного актива и три последние операции.
@@ -1102,6 +1219,16 @@ function WalletDetailsPanel({
           font-weight: 800;
           cursor: pointer;
         }
+        .wd-success {
+          margin-top: 12px;
+          padding: 11px 13px;
+          border: 1px solid rgba(183, 243, 77, .25);
+          border-radius: 11px;
+          color: #D7F5A0;
+          background: #172114;
+          font-size: 12px;
+          overflow-wrap: anywhere;
+        }
         .wd-error {
           margin-top: 12px;
           padding: 11px 13px;
@@ -1521,6 +1648,7 @@ function WalletDetailsPanel({
           cursor: pointer;
         }
         .wd-modal-submit:active { transform: translateY(1px); }
+        .wd-modal-submit:disabled { opacity: .65; cursor: wait; transform: none; }
         .wd-modal-error,
         .wd-modal-notice {
           margin-top: 10px;
@@ -1703,6 +1831,7 @@ function WalletDetailsPanel({
                     if (assetCode === "RUB") {
                       setWithdrawFormError(null);
                       setWithdrawFormNotice(null);
+                      setWithdrawSuccessReference(null);
                       setWithdrawModalOpen(true);
                     }
                   }}
@@ -1729,6 +1858,14 @@ function WalletDetailsPanel({
           </div>
           <p className="wd-action-note">{mutedText.note}</p>
         </>
+      )}
+
+      {withdrawSuccessReference && (
+        <div role="status" className="wd-success">
+          {isEnglish
+            ? `Withdrawal request ${withdrawSuccessReference} was created and is under review.`
+            : `Заявка ${withdrawSuccessReference} создана и ожидает рассмотрения.`}
+        </div>
       )}
 
       {assetError && (
@@ -1789,7 +1926,7 @@ function WalletDetailsPanel({
                       <div className="wd-transaction-copy">
                         <div className="wd-transaction-title">{directionTitle}</div>
                         <div className="wd-transaction-subtitle">
-                          {formatShortDate(transaction.created_at)} · {operationTitle(transaction, language)}
+                          {formatShortDate(transaction.created_at)} · {operationTitle(transaction, language)} · {transactionStatus(transaction.status, language)}
                         </div>
                       </div>
                     </div>
@@ -2273,13 +2410,17 @@ function WalletDetailsPanel({
             <button
               type="button"
               className="wd-modal-submit"
-              onClick={handleWithdrawPreviewSubmit}
+              onClick={handleWithdrawSubmit}
+              disabled={withdrawSubmitting}
+              aria-busy={withdrawSubmitting}
             >
               <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="m22 2-7 20-4-9-9-4Z" />
                 <path d="M22 2 11 13" />
               </svg>
-              {isEnglish ? "Submit request" : "Отправить заявку"}
+              {withdrawSubmitting
+                ? (isEnglish ? "Sending…" : "Отправляем…")
+                : (isEnglish ? "Submit request" : "Отправить заявку")}
             </button>
 
             {withdrawFormError && (
@@ -2293,8 +2434,8 @@ function WalletDetailsPanel({
               <span aria-hidden="true">ⓘ</span>
               <span>
                 {isEnglish
-                  ? "The request will appear in transaction history with the status Under review after server processing is connected."
-                  : "После подключения серверной обработки заявка появится в истории операций со статусом «На рассмотрении». Средства будут зарезервированы до решения по заявке."}
+                  ? "The request will be sent securely and reserved funds will be unavailable until it is reviewed."
+                  : "После отправки заявка появится в истории со статусом «На рассмотрении». Сумма будет зарезервирована до решения по заявке."}
               </span>
             </div>
           </section>
@@ -2313,6 +2454,7 @@ export default function WalletFlipCard({
 
   // Балансы всех активов, загружаемые с сервера.
   const [balances, setBalances] = useState<WalletBalance[]>([]);
+  const [balanceRefreshVersion, setBalanceRefreshVersion] = useState(0);
 
   // Выбранный актив
   const [selectedAsset, setSelectedAsset] = useState<Asset>(
@@ -2345,7 +2487,7 @@ export default function WalletFlipCard({
     return () => {
       isCurrent = false;
     };
-  }, [sessionToken]);
+  }, [sessionToken, balanceRefreshVersion]);
 
   const selectedBalance = balances.find(
     (balance) => balance.asset_code === selectedAsset.id
@@ -2676,6 +2818,7 @@ export default function WalletFlipCard({
           sessionToken={sessionToken}
           assetCode={selectedAsset.id as WalletAssetCode}
           language={language}
+          onWalletUpdated={() => setBalanceRefreshVersion((version) => version + 1)}
         />
       )}
 
