@@ -536,9 +536,100 @@ function WalletDetailsPanel({
   const [selectedTransaction, setSelectedTransaction] = useState<WalletTransaction | null>(null);
   const [recentDirection, setRecentDirection] = useState<"all" | "incoming" | "outgoing">("all");
 
+  // Состояние демонстрационного окна вывода RUB.
+  // Пока форма не отправляет деньги и не создаёт серверную заявку.
+  const [withdrawModalOpen, setWithdrawModalOpen] = useState(false);
+  const [withdrawMethod, setWithdrawMethod] = useState<"sbp" | "card" | "cash">("sbp");
+  const [withdrawAmount, setWithdrawAmount] = useState("");
+  const [withdrawPhone, setWithdrawPhone] = useState("");
+  const [withdrawBank, setWithdrawBank] = useState("");
+  const [withdrawOtherBank, setWithdrawOtherBank] = useState("");
+  const [withdrawCardNumber, setWithdrawCardNumber] = useState("");
+  const [withdrawCardHolder, setWithdrawCardHolder] = useState("");
+  const [withdrawFullName, setWithdrawFullName] = useState("");
+  const [withdrawFormError, setWithdrawFormError] = useState<string | null>(null);
+  const [withdrawFormNotice, setWithdrawFormNotice] = useState<string | null>(null);
+
   const isEnglish = language === "en";
   const isBonus = assetCode === "BONUS";
   const isIVF = assetCode === "IVF";
+
+  // Закрываем форму и очищаем введённые банковские реквизиты из состояния компонента.
+  function closeWithdrawModal() {
+    setWithdrawModalOpen(false);
+    setWithdrawFormError(null);
+    setWithdrawFormNotice(null);
+    setWithdrawAmount("");
+    setWithdrawPhone("");
+    setWithdrawBank("");
+    setWithdrawOtherBank("");
+    setWithdrawCardNumber("");
+    setWithdrawCardHolder("");
+    setWithdrawFullName("");
+  }
+
+  // Закрытие модального окна клавишей Escape.
+  useEffect(() => {
+    if (!withdrawModalOpen) return;
+
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") closeWithdrawModal();
+    }
+
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [withdrawModalOpen]);
+
+  // Проверка формы для визуального прототипа.
+  // Реальная отправка заявки появится после подключения безопасной серверной обработки.
+  function handleWithdrawPreviewSubmit() {
+    const available = Number(assetBalance?.available_balance ?? "0");
+    const amount = Number(withdrawAmount.replace(/\s/g, "").replace(",", "."));
+    const phoneDigits = withdrawPhone.replace(/\D/g, "");
+
+    setWithdrawFormError(null);
+    setWithdrawFormNotice(null);
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setWithdrawFormError(isEnglish ? "Enter an amount greater than zero." : "Укажи сумму больше нуля.");
+      return;
+    }
+
+    if (amount > available) {
+      setWithdrawFormError(isEnglish ? "The amount exceeds the available balance." : "Сумма превышает доступный баланс.");
+      return;
+    }
+
+    if (withdrawMethod === "sbp") {
+      const bankIsValid = Boolean(withdrawBank) && (withdrawBank !== "other" || withdrawOtherBank.trim().length > 1);
+      if (phoneDigits.length !== 11 || !["7", "8"].includes(phoneDigits[0]) || !bankIsValid) {
+        setWithdrawFormError(isEnglish ? "Enter a valid phone number and select a bank." : "Укажи корректный номер телефона и выбери банк.");
+        return;
+      }
+    }
+
+    if (withdrawMethod === "card") {
+      const cardDigits = withdrawCardNumber.replace(/\D/g, "");
+      if (cardDigits.length < 16 || cardDigits.length > 19 || withdrawCardHolder.trim().length < 3) {
+        setWithdrawFormError(isEnglish ? "Check the card number and cardholder name." : "Проверь номер карты и имя владельца.");
+        return;
+      }
+    }
+
+    if (withdrawMethod === "cash") {
+      const nameParts = withdrawFullName.trim().split(/\s+/).filter(Boolean);
+      if (nameParts.length < 3 || phoneDigits.length !== 11 || !["7", "8"].includes(phoneDigits[0])) {
+        setWithdrawFormError(isEnglish ? "Enter your full name and a valid phone number." : "Укажи фамилию, имя, отчество и корректный номер телефона.");
+        return;
+      }
+    }
+
+    setWithdrawFormNotice(
+      isEnglish
+        ? "The form is filled in correctly. Sending and reserving funds will be enabled after secure server processing is connected."
+        : "Форма заполнена корректно. Отправка заявки и резервирование средств будут подключены на следующем этапе."
+    );
+  }
 
   // Загружаем баланс выбранного актива и три последние операции.
   useEffect(() => {
@@ -1161,6 +1252,310 @@ function WalletDetailsPanel({
           .wd-transaction-subtitle { font-size: 9px; }
           .wd-transaction-amount { font-size: 13px; }
         }
+        .wd-action.wd-action-rub {
+          cursor: pointer;
+          color: #B7F34D;
+          border-color: #A8EA00;
+          background: rgba(183, 243, 77, 0.045);
+          box-shadow: inset 0 0 18px rgba(183, 243, 77, 0.035), 0 0 10px rgba(183, 243, 77, 0.045);
+        }
+        .wd-action.wd-action-rub:hover {
+          background: rgba(183, 243, 77, 0.10);
+          box-shadow: 0 0 14px rgba(183, 243, 77, 0.12);
+        }
+        .wd-modal-backdrop {
+          position: fixed;
+          inset: 0;
+          z-index: 10050;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 12px;
+          background: rgba(0, 0, 0, .82);
+          -webkit-backdrop-filter: blur(5px);
+          backdrop-filter: blur(5px);
+        }
+        .wd-withdraw-modal {
+          width: min(100%, 470px);
+          max-height: min(92dvh, 860px);
+          overflow-y: auto;
+          overscroll-behavior: contain;
+          padding: 16px;
+          border: 1px solid #3D493B;
+          border-radius: 20px;
+          color: #F5F5F5;
+          background: #080909;
+          box-shadow: 0 18px 70px rgba(0,0,0,.7), 0 0 22px rgba(183,243,77,.07);
+          scrollbar-width: thin;
+          scrollbar-color: #46513E #101210;
+        }
+        .wd-modal-head {
+          display: flex;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 12px;
+          margin-bottom: 14px;
+        }
+        .wd-modal-title {
+          margin: 0;
+          color: #F5F5F5;
+          font-size: 19px;
+          line-height: 1.2;
+          font-weight: 850;
+          letter-spacing: -.025em;
+        }
+        .wd-modal-subtitle {
+          margin-top: 4px;
+          color: #969E96;
+          font-size: 11px;
+        }
+        .wd-modal-close {
+          display: grid;
+          place-items: center;
+          width: 34px;
+          height: 34px;
+          flex: 0 0 34px;
+          border: 1px solid #343A34;
+          border-radius: 10px;
+          color: #D7DDD7;
+          background: #131613;
+          cursor: pointer;
+        }
+        .wd-modal-available {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          margin-bottom: 15px;
+          padding: 13px;
+          border: 1px solid #40563A;
+          border-radius: 14px;
+          background: linear-gradient(110deg, #121B13, #101510);
+        }
+        .wd-modal-available-icon {
+          display: grid;
+          place-items: center;
+          width: 40px;
+          height: 40px;
+          flex: 0 0 40px;
+          border-radius: 12px;
+          color: #B7F34D;
+          background: rgba(183,243,77,.09);
+        }
+        .wd-modal-available-label {
+          color: #AAB4AA;
+          font-size: 11px;
+        }
+        .wd-modal-available-value {
+          margin-top: 3px;
+          color: #B7F34D;
+          font-size: 24px;
+          line-height: 1.1;
+          font-weight: 850;
+          overflow-wrap: anywhere;
+        }
+        .wd-modal-label {
+          display: block;
+          margin: 13px 0 7px;
+          color: #E5E9E5;
+          font-size: 12px;
+          font-weight: 750;
+        }
+        .wd-modal-amount-row {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) auto;
+          gap: 8px;
+        }
+        .wd-modal-input,
+        .wd-modal-select {
+          display: block;
+          width: 100%;
+          min-width: 0;
+          min-height: 46px;
+          padding: 0 12px;
+          border: 1px solid #3A423B;
+          border-radius: 11px;
+          outline: none;
+          color: #F5F5F5;
+          background: #111411;
+          font: inherit;
+          font-size: 14px;
+          box-shadow: inset 0 1px 3px rgba(0,0,0,.28);
+        }
+        .wd-modal-input::placeholder { color: #727A72; }
+        .wd-modal-input:focus,
+        .wd-modal-select:focus {
+          border-color: #A8EA00;
+          box-shadow: 0 0 0 2px rgba(168,234,0,.10);
+        }
+        .wd-modal-max {
+          min-width: 65px;
+          min-height: 46px;
+          padding: 0 13px;
+          border: 1px solid #A8EA00;
+          border-radius: 11px;
+          color: #B7F34D;
+          background: rgba(183,243,77,.05);
+          font: inherit;
+          font-size: 12px;
+          font-weight: 800;
+          cursor: pointer;
+        }
+        .wd-method-list { display: grid; gap: 8px; }
+        .wd-method-card {
+          display: flex;
+          align-items: center;
+          gap: 11px;
+          width: 100%;
+          min-height: 63px;
+          padding: 10px 12px;
+          border: 1px solid #343B35;
+          border-radius: 13px;
+          color: #F1F4F1;
+          background: #101311;
+          text-align: left;
+          cursor: pointer;
+        }
+        .wd-method-card.active {
+          border: 1.5px solid #A8EA00;
+          background: linear-gradient(110deg, rgba(183,243,77,.10), rgba(183,243,77,.025));
+          box-shadow: 0 0 12px rgba(183,243,77,.07), inset 0 0 12px rgba(183,243,77,.025);
+        }
+        .wd-method-icon {
+          display: grid;
+          place-items: center;
+          width: 40px;
+          height: 40px;
+          flex: 0 0 40px;
+          border-radius: 11px;
+          color: #B7F34D;
+          background: #19221A;
+        }
+        .wd-method-copy { min-width: 0; flex: 1 1 auto; }
+        .wd-method-title { font-size: 13px; font-weight: 800; }
+        .wd-method-description { margin-top: 3px; color: #98A198; font-size: 10px; line-height: 1.3; }
+        .wd-method-check {
+          display: grid;
+          place-items: center;
+          width: 19px;
+          height: 19px;
+          flex: 0 0 19px;
+          border: 1.5px solid #657066;
+          border-radius: 50%;
+          color: #101510;
+          background: transparent;
+        }
+        .wd-method-card.active .wd-method-check {
+          border-color: #B7F34D;
+          background: #B7F34D;
+        }
+        .wd-method-check svg { width: 12px; height: 12px; stroke: currentColor; }
+        .wd-modal-fields { display: grid; gap: 9px; }
+        .wd-modal-field { min-width: 0; }
+        .wd-modal-field .wd-modal-label { margin-top: 11px; }
+        .wd-modal-city {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          min-height: 46px;
+          padding: 0 12px;
+          border: 1px solid #3A423B;
+          border-radius: 11px;
+          color: #F1F4F1;
+          background: #111411;
+          font-size: 14px;
+          font-weight: 700;
+        }
+        .wd-modal-hint {
+          margin: 7px 2px 0;
+          color: #98A198;
+          font-size: 10px;
+          line-height: 1.45;
+        }
+        .wd-modal-summary {
+          display: grid;
+          gap: 9px;
+          margin-top: 15px;
+          padding: 12px;
+          border: 1px solid #303730;
+          border-radius: 12px;
+          background: #111411;
+        }
+        .wd-modal-summary-row {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          color: #AAB4AA;
+          font-size: 11px;
+        }
+        .wd-modal-summary-row strong { color: #F4F5F4; font-size: 13px; text-align: right; }
+        .wd-modal-status {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          padding: 5px 8px;
+          border: 1px solid #866019;
+          border-radius: 999px;
+          color: #F1BC44;
+          background: rgba(241,188,68,.08);
+          font-size: 10px;
+          font-weight: 750;
+          white-space: nowrap;
+        }
+        .wd-modal-submit {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 9px;
+          width: 100%;
+          min-height: 52px;
+          margin-top: 13px;
+          border: 1px solid #C2F83B;
+          border-radius: 13px;
+          color: #11160B;
+          background: linear-gradient(180deg, #C4F83B, #91D800);
+          box-shadow: 0 0 16px rgba(183,243,77,.12), inset 0 1px 1px rgba(255,255,255,.55);
+          font: inherit;
+          font-size: 14px;
+          font-weight: 900;
+          cursor: pointer;
+        }
+        .wd-modal-submit:active { transform: translateY(1px); }
+        .wd-modal-error,
+        .wd-modal-notice {
+          margin-top: 10px;
+          padding: 10px 11px;
+          border-radius: 10px;
+          font-size: 11px;
+          line-height: 1.45;
+        }
+        .wd-modal-error {
+          border: 1px solid rgba(255,92,92,.28);
+          color: #FFAAAA;
+          background: rgba(96,25,25,.25);
+        }
+        .wd-modal-notice {
+          border: 1px solid rgba(183,243,77,.25);
+          color: #C6ECA0;
+          background: rgba(183,243,77,.07);
+        }
+        .wd-modal-footnote {
+          display: flex;
+          align-items: flex-start;
+          gap: 8px;
+          margin: 11px 2px 1px;
+          color: #929B92;
+          font-size: 10px;
+          line-height: 1.45;
+        }
+        @media (max-width: 520px) {
+          .wd-modal-backdrop { align-items: center; padding: 9px; }
+          .wd-withdraw-modal { max-height: 92dvh; padding: 14px 12px; border-radius: 18px; }
+          .wd-modal-title { font-size: 17px; }
+          .wd-modal-available-value { font-size: 22px; }
+          .wd-method-card { min-height: 59px; padding: 9px; }
+          .wd-method-icon { width: 36px; height: 36px; flex-basis: 36px; }
+        }
         @media (max-width: 360px) {
           .wd-asset-name { font-size: 16px; }
           .wd-active-pill { font-size: 9px; }
@@ -1296,14 +1691,21 @@ function WalletDetailsPanel({
                 </button>
                 <button
                   type="button"
-                  disabled
-                  className={`wd-action ${isIVF ? "locked" : ""}`}
+                  disabled={assetCode !== "RUB" || assetLoading}
+                  className={`wd-action ${isIVF ? "locked" : ""} ${assetCode === "RUB" ? "wd-action-rub" : ""}`}
                   aria-label={
-                    isIVF
-                      ? (isEnglish ? "IVF withdrawal is not available yet" : "Вывод IVF пока недоступен")
-                      : undefined
+                    assetCode === "RUB"
+                      ? (isEnglish ? "Open RUB withdrawal form" : "Открыть форму вывода RUB")
+                      : (isEnglish ? "Withdrawal is not available for this asset yet" : "Вывод для этого актива пока недоступен")
                   }
-                  title={isIVF ? (isEnglish ? "Not available yet" : "Пока недоступно") : undefined}
+                  title={assetCode === "RUB" ? undefined : (isEnglish ? "Not available yet" : "Пока недоступно")}
+                  onClick={() => {
+                    if (assetCode === "RUB") {
+                      setWithdrawFormError(null);
+                      setWithdrawFormNotice(null);
+                      setWithdrawModalOpen(true);
+                    }
+                  }}
                 >
                   <WalletActionIcon type="withdraw" />
                   <span>{mutedText.withdraw}</span>
@@ -1556,6 +1958,346 @@ function WalletDetailsPanel({
               {isEnglish ? "Load more" : "Загрузить ещё"}
             </button>
           )}
+        </div>
+      )}
+
+      {/* Модальное окно вывода RUB. На этом этапе выполняется только локальная проверка формы. */}
+      {withdrawModalOpen && assetCode === "RUB" && (
+        <div
+          className="wd-modal-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              closeWithdrawModal();
+            }
+          }}
+        >
+          <section
+            className="wd-withdraw-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="wd-withdraw-title"
+          >
+            <div className="wd-modal-head">
+              <div>
+                <h2 className="wd-modal-title" id="wd-withdraw-title">
+                  {isEnglish ? "WITHDRAW FUNDS" : "ВЫВОД СРЕДСТВ"} (RUB)
+                </h2>
+                <div className="wd-modal-subtitle">
+                  {isEnglish ? "Wallet / Russian Ruble" : "Кошелёк / Российский рубль"}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="wd-modal-close"
+                onClick={() => {
+                  closeWithdrawModal();
+                }}
+                aria-label={isEnglish ? "Close withdrawal form" : "Закрыть форму вывода"}
+              >
+                <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                  <path d="m6 6 12 12M18 6 6 18" />
+                </svg>
+              </button>
+            </div>
+
+            <div className="wd-modal-available">
+              <span className="wd-modal-available-icon">
+                <AssetIcon id="RUB" size={29} />
+              </span>
+              <div style={{ minWidth: 0 }}>
+                <div className="wd-modal-available-label">
+                  {isEnglish ? "AVAILABLE TO WITHDRAW" : "ДОСТУПНО ДЛЯ ВЫВОДА"}
+                </div>
+                <div className="wd-modal-available-value">
+                  {assetLoading
+                    ? "—"
+                    : `${formatAssetAmount(assetBalance?.available_balance ?? "0", "RUB", language)} ₽`}
+                </div>
+              </div>
+            </div>
+
+            <label className="wd-modal-label" htmlFor="wd-withdraw-amount">
+              {isEnglish ? "Withdrawal amount" : "Сумма вывода"}
+            </label>
+            <div className="wd-modal-amount-row">
+              <input
+                id="wd-withdraw-amount"
+                className="wd-modal-input"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder="0,00 ₽"
+                value={withdrawAmount}
+                onChange={(event) => {
+                  const cleaned = event.target.value.replace(/[^0-9.,]/g, "").replace(",", ".");
+                  const parts = cleaned.split(".");
+                  const nextValue = parts.length > 1
+                    ? `${parts[0]}.${parts.slice(1).join("").slice(0, 2)}`
+                    : parts[0];
+                  setWithdrawAmount(nextValue);
+                  setWithdrawFormError(null);
+                  setWithdrawFormNotice(null);
+                }}
+              />
+              <button
+                type="button"
+                className="wd-modal-max"
+                onClick={() => {
+                  const available = Number(assetBalance?.available_balance ?? "0");
+                  setWithdrawAmount(available > 0 ? available.toFixed(2) : "0");
+                  setWithdrawFormError(null);
+                  setWithdrawFormNotice(null);
+                }}
+              >
+                {isEnglish ? "Max" : "Макс."}
+              </button>
+            </div>
+
+            <div className="wd-modal-label">
+              {isEnglish ? "Receiving method" : "Способ получения"}
+            </div>
+            <div className="wd-method-list">
+              <button
+                type="button"
+                className={`wd-method-card ${withdrawMethod === "sbp" ? "active" : ""}`}
+                onClick={() => { setWithdrawMethod("sbp"); setWithdrawFormError(null); setWithdrawFormNotice(null); }}
+                aria-pressed={withdrawMethod === "sbp"}
+              >
+                <span className="wd-method-icon">
+                  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M7 3 3 12l4 9 10-9L7 3Z" />
+                    <path d="m7 3 10 18M3 12h18" />
+                  </svg>
+                </span>
+                <span className="wd-method-copy">
+                  <span className="wd-method-title">СБП</span>
+                  <span className="wd-method-description" style={{ display: "block" }}>
+                    {isEnglish ? "Fast payment by phone number" : "Система быстрых платежей по номеру телефона"}
+                  </span>
+                </span>
+                <span className="wd-method-check">
+                  {withdrawMethod === "sbp" && <svg viewBox="0 0 16 16" fill="none"><path d="m3 8 3 3 7-7" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className={`wd-method-card ${withdrawMethod === "card" ? "active" : ""}`}
+                onClick={() => { setWithdrawMethod("card"); setWithdrawFormError(null); setWithdrawFormNotice(null); }}
+                aria-pressed={withdrawMethod === "card"}
+              >
+                <span className="wd-method-icon">
+                  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="2.5" y="4.5" width="19" height="15" rx="2.5" />
+                    <path d="M3 9h18M6 15h5" />
+                  </svg>
+                </span>
+                <span className="wd-method-copy">
+                  <span className="wd-method-title">{isEnglish ? "Bank card" : "Банковская карта"}</span>
+                  <span className="wd-method-description" style={{ display: "block" }}>
+                    {isEnglish ? "Transfer by card number" : "Перевод по номеру карты"}
+                  </span>
+                </span>
+                <span className="wd-method-check">
+                  {withdrawMethod === "card" && <svg viewBox="0 0 16 16" fill="none"><path d="m3 8 3 3 7-7" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className={`wd-method-card ${withdrawMethod === "cash" ? "active" : ""}`}
+                onClick={() => { setWithdrawMethod("cash"); setWithdrawFormError(null); setWithdrawFormNotice(null); }}
+                aria-pressed={withdrawMethod === "cash"}
+              >
+                <span className="wd-method-icon">
+                  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="2.5" y="5" width="19" height="14" rx="2" />
+                    <circle cx="12" cy="12" r="3" />
+                    <path d="M6 8h.01M18 16h.01" />
+                  </svg>
+                </span>
+                <span className="wd-method-copy">
+                  <span className="wd-method-title">{isEnglish ? "Cash pickup" : "Получить наличными"}</span>
+                  <span className="wd-method-description" style={{ display: "block" }}>
+                    {isEnglish ? "Only in Syktyvkar" : "Только в Сыктывкаре"}
+                  </span>
+                </span>
+                <span className="wd-method-check">
+                  {withdrawMethod === "cash" && <svg viewBox="0 0 16 16" fill="none"><path d="m3 8 3 3 7-7" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+                </span>
+              </button>
+            </div>
+
+            <div className="wd-modal-fields">
+              <div className="wd-modal-label">
+                {isEnglish ? "Recipient details" : "ДАННЫЕ ПОЛУЧАТЕЛЯ"}
+              </div>
+
+              {withdrawMethod === "sbp" && (
+                <>
+                  <div className="wd-modal-field">
+                    <label className="wd-modal-label" htmlFor="wd-withdraw-sbp-phone">{isEnglish ? "Phone number" : "Номер телефона (СБП)"}</label>
+                    <input
+                      id="wd-withdraw-sbp-phone"
+                      className="wd-modal-input"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      placeholder="+7 (___) ___-__-__"
+                      value={withdrawPhone}
+                      onChange={(event) => { setWithdrawPhone(event.target.value); setWithdrawFormError(null); setWithdrawFormNotice(null); }}
+                    />
+                  </div>
+                  <div className="wd-modal-field">
+                    <label className="wd-modal-label" htmlFor="wd-withdraw-bank">{isEnglish ? "Recipient bank" : "Банк получателя"}</label>
+                    <select
+                      id="wd-withdraw-bank"
+                      className="wd-modal-select"
+                      value={withdrawBank}
+                      onChange={(event) => { setWithdrawBank(event.target.value); setWithdrawFormError(null); setWithdrawFormNotice(null); }}
+                    >
+                      <option value="">{isEnglish ? "Select a bank" : "Выберите банк"}</option>
+                      <option value="sberbank">Сбербанк</option>
+                      <option value="tbank">Т-Банк</option>
+                      <option value="vtb">ВТБ</option>
+                      <option value="alfabank">Альфа-Банк</option>
+                      <option value="other">{isEnglish ? "Other bank" : "Другой банк"}</option>
+                    </select>
+                  </div>
+                  {withdrawBank === "other" && (
+                    <div className="wd-modal-field">
+                      <label className="wd-modal-label" htmlFor="wd-withdraw-other-bank">{isEnglish ? "Bank name" : "Название банка"}</label>
+                      <input
+                        id="wd-withdraw-other-bank"
+                        className="wd-modal-input"
+                        type="text"
+                        autoComplete="off"
+                        placeholder={isEnglish ? "Enter bank name" : "Введите название банка"}
+                        value={withdrawOtherBank}
+                        onChange={(event) => { setWithdrawOtherBank(event.target.value); setWithdrawFormError(null); setWithdrawFormNotice(null); }}
+                      />
+                    </div>
+                  )}
+                </>
+              )}
+
+              {withdrawMethod === "card" && (
+                <>
+                  <div className="wd-modal-field">
+                    <label className="wd-modal-label" htmlFor="wd-withdraw-card">{isEnglish ? "Bank card number" : "Номер банковской карты"}</label>
+                    <input
+                      id="wd-withdraw-card"
+                      className="wd-modal-input"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      maxLength={23}
+                      placeholder="0000 0000 0000 0000"
+                      value={withdrawCardNumber}
+                      onChange={(event) => { setWithdrawCardNumber(event.target.value.replace(/[^0-9 ]/g, "")); setWithdrawFormError(null); setWithdrawFormNotice(null); }}
+                    />
+                  </div>
+                  <div className="wd-modal-field">
+                    <label className="wd-modal-label" htmlFor="wd-withdraw-card-holder">{isEnglish ? "Cardholder name" : "Имя и фамилия владельца карты"}</label>
+                    <input
+                      id="wd-withdraw-card-holder"
+                      className="wd-modal-input"
+                      type="text"
+                      autoComplete="cc-name"
+                      placeholder={isEnglish ? "As shown on the card" : "Как указано на карте"}
+                      value={withdrawCardHolder}
+                      onChange={(event) => { setWithdrawCardHolder(event.target.value); setWithdrawFormError(null); setWithdrawFormNotice(null); }}
+                    />
+                  </div>
+                </>
+              )}
+
+              {withdrawMethod === "cash" && (
+                <>
+                  <div className="wd-modal-field">
+                    <label className="wd-modal-label" htmlFor="wd-withdraw-fullname">{isEnglish ? "Full name" : "Фамилия, имя, отчество"}</label>
+                    <input
+                      id="wd-withdraw-fullname"
+                      className="wd-modal-input"
+                      type="text"
+                      autoComplete="name"
+                      placeholder={isEnglish ? "Enter your full name" : "Введите ФИО полностью"}
+                      value={withdrawFullName}
+                      onChange={(event) => { setWithdrawFullName(event.target.value); setWithdrawFormError(null); setWithdrawFormNotice(null); }}
+                    />
+                  </div>
+                  <div className="wd-modal-field">
+                    <label className="wd-modal-label" htmlFor="wd-withdraw-cash-phone">{isEnglish ? "Phone number" : "Номер телефона"}</label>
+                    <input
+                      id="wd-withdraw-cash-phone"
+                      className="wd-modal-input"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      placeholder="+7 (___) ___-__-__"
+                      value={withdrawPhone}
+                      onChange={(event) => { setWithdrawPhone(event.target.value); setWithdrawFormError(null); setWithdrawFormNotice(null); }}
+                    />
+                  </div>
+                  <div className="wd-modal-field">
+                    <label className="wd-modal-label">{isEnglish ? "Pickup city" : "Город получения"}</label>
+                    <div className="wd-modal-city">
+                      <span>Сыктывкар</span>
+                      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#B7F34D" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <rect x="4" y="10" width="16" height="11" rx="2" />
+                        <path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" />
+                      </svg>
+                    </div>
+                    <p className="wd-modal-hint">
+                      {isEnglish ? "Cash pickup is available only in Syktyvkar." : "Получение наличных доступно только в городе Сыктывкар."}
+                    </p>
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="wd-modal-summary">
+              <div className="wd-modal-summary-row">
+                <span>{isEnglish ? "Request amount" : "Сумма заявки"}</span>
+                <strong>{withdrawAmount || "0"} ₽</strong>
+              </div>
+              <div className="wd-modal-summary-row">
+                <span>{isEnglish ? "Status after submission" : "Статус после отправки"}</span>
+                <span className="wd-modal-status">
+                  <span aria-hidden="true">◷</span>
+                  {isEnglish ? "Under review" : "На рассмотрении"}
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="wd-modal-submit"
+              onClick={handleWithdrawPreviewSubmit}
+            >
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="m22 2-7 20-4-9-9-4Z" />
+                <path d="M22 2 11 13" />
+              </svg>
+              {isEnglish ? "Submit request" : "Отправить заявку"}
+            </button>
+
+            {withdrawFormError && (
+              <div className="wd-modal-error" role="alert">{withdrawFormError}</div>
+            )}
+            {withdrawFormNotice && (
+              <div className="wd-modal-notice" role="status">{withdrawFormNotice}</div>
+            )}
+
+            <div className="wd-modal-footnote">
+              <span aria-hidden="true">ⓘ</span>
+              <span>
+                {isEnglish
+                  ? "The request will appear in transaction history with the status Under review after server processing is connected."
+                  : "После подключения серверной обработки заявка появится в истории операций со статусом «На рассмотрении». Средства будут зарезервированы до решения по заявке."}
+              </span>
+            </div>
+          </section>
         </div>
       )}
     </section>
