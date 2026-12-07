@@ -4,27 +4,26 @@
  IVFORGE — ГЛАВНАЯ СТРАНИЦА ЛИЧНОГО КАБИНЕТА
 =========================================================
 
- Состав главной:
- 1. Двусторонняя карточка кошелька IVFORGE.
- 2. Быстрый доступ к кошельку.
- 3. Быстрый доступ к инвестициям.
- 4. Нижняя навигация.
+ Состав:
+ 1. Двусторонняя карточка кошелька.
+ 2. Горизонтальный быстрый доступ.
+ 3. Нижняя навигация.
 
- В верхней части страницы нет отдельного профиля.
- Все персональные данные находятся на обратной
+ В верхней части нет отдельного профиля.
+ Персональные данные находятся на обратной
  стороне цифровой карты IVFORGE.
 
  Пока не реализованы:
+ - настоящие финансовые балансы;
  - финансовые операции;
- - настоящие балансы;
  - функционал инвестиций;
- - отдельный экран настроек профиля.
+ - полноценный экран профиля.
 */
 
 
 import { useState } from "react";
 
-// Подключаем нашу двустороннюю карту кошелька
+// Подключаем двустороннюю карту кошелька
 import WalletFlipCard from "../components/WalletFlipCard";
 
 
@@ -39,7 +38,7 @@ type DashboardTab =
   | "investments"
   | "profile";
 
-// Поддерживаемые языки
+// Доступные языки
 type Language = "ru" | "en";
 
 // Профиль пользователя из Supabase
@@ -76,9 +75,9 @@ function NavigationIcon({
   type: DashboardTab;
 }) {
 
-  const commonProps = {
-    width: 23,
-    height: 23,
+  const common = {
+    width: 25,
+    height: 25,
     viewBox: "0 0 24 24",
     fill: "none",
     stroke: "currentColor",
@@ -90,18 +89,20 @@ function NavigationIcon({
 
   switch (type) {
 
+    // Главная
     case "home":
       return (
-        <svg {...commonProps}>
+        <svg {...common}>
           <path d="m3 10 9-7 9 7" />
           <path d="M5 9v12h14V9" />
           <path d="M9 21v-7h6v7" />
         </svg>
       );
 
+    // Кошелёк
     case "wallet":
       return (
-        <svg {...commonProps}>
+        <svg {...common}>
           <rect x="3" y="5" width="18" height="15" rx="3" />
           <path d="M3 9h18" />
           <path d="M16 14h2" />
@@ -109,18 +110,20 @@ function NavigationIcon({
         </svg>
       );
 
+    // Инвестиции
     case "investments":
       return (
-        <svg {...commonProps}>
+        <svg {...common}>
           <path d="M3 3v18h18" />
           <path d="m7 14 4-4 3 3 6-7" />
           <path d="M15 6h5v5" />
         </svg>
       );
 
+    // Профиль
     case "profile":
       return (
-        <svg {...commonProps}>
+        <svg {...common}>
           <circle cx="12" cy="8" r="4" />
           <path d="M4 21c0-4 3-7 8-7s8 3 8 7" />
         </svg>
@@ -139,6 +142,7 @@ function QuickAccessIcon({
   type: "wallet" | "investments";
 }) {
 
+  // Иконка кошелька
   if (type === "wallet") {
 
     return (
@@ -148,7 +152,7 @@ function QuickAccessIcon({
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
-        strokeWidth="1.7"
+        strokeWidth="1.8"
         strokeLinecap="round"
         strokeLinejoin="round"
         aria-hidden="true"
@@ -161,6 +165,7 @@ function QuickAccessIcon({
     );
   }
 
+  // Иконка инвестиций
   return (
     <svg
       width="30"
@@ -168,7 +173,7 @@ function QuickAccessIcon({
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.7"
+      strokeWidth="1.8"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -182,12 +187,38 @@ function QuickAccessIcon({
 
 
 // ======================================================
-// 5. ТЕКСТЫ ИНТЕРФЕЙСА
+// 5. СТРЕЛКА БЫСТРОГО ДОСТУПА
+// ======================================================
+
+function AccessArrow() {
+
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m9 18 6-6-6-6" />
+    </svg>
+  );
+}
+
+
+// ======================================================
+// 6. ПЕРЕВОДЫ ИНТЕРФЕЙСА
 // ======================================================
 
 const TEXTS = {
+
   ru: {
     quickAccess: "БЫСТРЫЙ ДОСТУП",
+
     wallet: "Кошелёк",
     investments: "Инвестиции",
 
@@ -196,14 +227,13 @@ const TEXTS = {
     investmentsTab: "Инвестиции",
     profileTab: "Профиль",
 
-    walletTitle: "МОЙ КОШЕЛЁК",
-
     comingSoon: "Раздел готовится к запуску.",
     returnHome: "Вернуться на главную"
   },
 
   en: {
     quickAccess: "QUICK ACCESS",
+
     wallet: "Wallet",
     investments: "Investments",
 
@@ -211,8 +241,6 @@ const TEXTS = {
     walletTab: "Wallet",
     investmentsTab: "Investments",
     profileTab: "Profile",
-
-    walletTitle: "MY WALLET",
 
     comingSoon: "This section is coming soon.",
     returnHome: "Return to home"
@@ -222,7 +250,7 @@ const TEXTS = {
 
 
 // ======================================================
-// 6. ГЛАВНЫЙ КОМПОНЕНТ
+// 7. ГЛАВНЫЙ КОМПОНЕНТ
 // ======================================================
 
 export default function Dashboard({
@@ -230,7 +258,7 @@ export default function Dashboard({
   language
 }: DashboardProps) {
 
-  // Выбранный раздел кабинета
+  // Активный раздел кабинета
   const [activeTab, setActiveTab] =
     useState<DashboardTab>("home");
 
@@ -239,15 +267,14 @@ export default function Dashboard({
 
 
   // ====================================================
-  // 7. ПЕРЕХОД МЕЖДУ РАЗДЕЛАМИ
+  // 8. ПЕРЕХОД МЕЖДУ РАЗДЕЛАМИ
   // ====================================================
 
   function navigateTo(tab: DashboardTab) {
 
-    // Запоминаем выбранный раздел в текущем сеансе
     setActiveTab(tab);
 
-    // При каждом переходе начинаем с верхней части страницы
+    // Возвращаем страницу в начало
     window.scrollTo({
       top: 0,
       behavior: "smooth"
@@ -256,25 +283,35 @@ export default function Dashboard({
 
 
   // ====================================================
-  // 8. СОДЕРЖИМОЕ СТРАНИЦЫ
+  // 9. ДАННЫЕ ДЛЯ КАРТОЧКИ
+  // ====================================================
+
+  const walletUser = {
+    first_name: user.first_name,
+    last_name: user.last_name,
+    username: user.username,
+    member_number: String(user.member_number)
+  };
+
+
+  // ====================================================
+  // 10. ОСНОВНАЯ СТРАНИЦА
   // ====================================================
 
   function renderPage() {
 
-    // Главная страница
+    // -----------------------------------------------
+    // ГЛАВНАЯ
+    // -----------------------------------------------
+
     if (activeTab === "home") {
 
       return (
         <div className="dashboard-home">
 
-          {/* Двусторонняя карточка кошелька */}
+          {/* Двусторонний кошелёк IVFORGE */}
           <WalletFlipCard
-            user={{
-              first_name: user.first_name,
-              last_name: user.last_name,
-              username: user.username,
-              member_number: String(user.member_number)
-            }}
+            user={walletUser}
             language={language}
           />
 
@@ -282,12 +319,13 @@ export default function Dashboard({
           <section className="dashboard-quick-access">
 
             <h2 className="dashboard-section-title">
+              <span className="dashboard-title-marker" />
               {text.quickAccess}
             </h2>
 
             <div className="quick-access-grid">
 
-              {/* Переход в кошелёк */}
+              {/* Кошелёк */}
               <button
                 type="button"
                 className="quick-access-card"
@@ -302,10 +340,14 @@ export default function Dashboard({
                   {text.wallet}
                 </span>
 
+                <span className="quick-access-arrow">
+                  <AccessArrow />
+                </span>
+
               </button>
 
 
-              {/* Переход в инвестиции */}
+              {/* Инвестиции */}
               <button
                 type="button"
                 className="quick-access-card"
@@ -320,6 +362,10 @@ export default function Dashboard({
                   {text.investments}
                 </span>
 
+                <span className="quick-access-arrow">
+                  <AccessArrow />
+                </span>
+
               </button>
 
             </div>
@@ -331,23 +377,17 @@ export default function Dashboard({
     }
 
 
-    // Отдельная страница кошелька
+    // -----------------------------------------------
+    // ОТДЕЛЬНЫЙ РАЗДЕЛ КОШЕЛЬКА
+    // -----------------------------------------------
+
     if (activeTab === "wallet") {
 
       return (
         <div className="dashboard-secondary-page">
 
-          <h1 className="dashboard-page-title">
-            {text.wallet}
-          </h1>
-
           <WalletFlipCard
-            user={{
-              first_name: user.first_name,
-              last_name: user.last_name,
-              username: user.username,
-              member_number: String(user.member_number)
-            }}
+            user={walletUser}
             language={language}
           />
 
@@ -356,7 +396,10 @@ export default function Dashboard({
     }
 
 
-    // Временная страница инвестиций
+    // -----------------------------------------------
+    // ВРЕМЕННАЯ СТРАНИЦА ИНВЕСТИЦИЙ
+    // -----------------------------------------------
+
     if (activeTab === "investments") {
 
       return (
@@ -367,6 +410,7 @@ export default function Dashboard({
           </h1>
 
           <div className="dashboard-placeholder">
+
             <QuickAccessIcon type="investments" />
 
             <p>{text.comingSoon}</p>
@@ -378,7 +422,10 @@ export default function Dashboard({
     }
 
 
-    // Временная страница профиля
+    // -----------------------------------------------
+    // ВРЕМЕННАЯ СТРАНИЦА ПРОФИЛЯ
+    // -----------------------------------------------
+
     return (
       <div className="dashboard-secondary-page">
 
@@ -387,6 +434,7 @@ export default function Dashboard({
         </h1>
 
         <div className="dashboard-placeholder">
+
           <NavigationIcon type="profile" />
 
           <p>{text.comingSoon}</p>
@@ -399,7 +447,7 @@ export default function Dashboard({
 
 
   // ====================================================
-  // 9. ГЛАВНАЯ СТРУКТУРА КАБИНЕТА
+  // 11. ОСНОВНАЯ СТРУКТУРА КАБИНЕТА
   // ====================================================
 
   return (
