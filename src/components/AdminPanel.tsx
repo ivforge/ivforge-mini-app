@@ -262,7 +262,7 @@ function methodLabel(method: string, text: typeof COPY.ru): string {
   return method.toUpperCase();
 }
 
-function networkLabel(network: string | null, language: Language): string {
+function networkLabel(network: string | null): string {
   if (!network) return "—";
   const labels: Record<string, string> = {
     TRC20: "TRC20",
@@ -793,7 +793,7 @@ export default function AdminPanel({
                 <div className="iv-admin-name">{requesterName}</div>
                 <div className="iv-admin-muted">
                   {methodLabel(request.method, text)}
-                  {request.method === "crypto" ? ` · ${networkLabel(request.network, language)}` : ""}
+                  {request.method === "crypto" ? ` · ${networkLabel(request.network)}` : ""}
                   {` · ${formatDate(request.created_at, language)}`}
                 </div>
                 <button type="button" className="iv-admin-link" style={{ marginTop: 12 }} onClick={() => setExpandedRequest(expanded ? null : request.id)}>
@@ -802,7 +802,7 @@ export default function AdminPanel({
                 {expanded && (
                   <div className="iv-admin-details">
                     {request.method === "crypto" && (
-                      <div className="iv-admin-detailrow"><span>{text.network}</span><strong>{networkLabel(request.network, language)}</strong></div>
+                      <div className="iv-admin-detailrow"><span>{text.network}</span><strong>{networkLabel(request.network)}</strong></div>
                     )}
                     {Object.entries(recipient).map(([key, value]) => (
                       <div className="iv-admin-detailrow" key={key}>
@@ -1147,7 +1147,7 @@ export default function AdminPanel({
             <p className="iv-admin-muted">{decisionRequest.reference_code} · {withdrawalAmountLabel(decisionRequest)}</p>
             {decisionRequest.method === "crypto" ? (
               <div className="iv-admin-details" style={{ marginTop: 10 }}>
-                <div className="iv-admin-detailrow"><span>{text.network}</span><strong>{networkLabel(decisionRequest.network, language)}</strong></div>
+                <div className="iv-admin-detailrow"><span>{text.network}</span><strong>{networkLabel(decisionRequest.network)}</strong></div>
                 <div className="iv-admin-detailrow"><span>{text.walletAddress}</span><strong style={{ overflowWrap: "anywhere", textAlign: "right" }}>{decisionRequest.recipient?.wallet_address ?? "—"}</strong></div>
               </div>
             ) : null}
