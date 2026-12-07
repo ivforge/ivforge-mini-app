@@ -1160,12 +1160,13 @@ function App() {
    * - после выбора языка пользователем.
    */
 
-  return (
-    <Dashboard
-      user={authData.user}
-      language={selectedLanguage}
-    />
-  );
+ return (
+  <Dashboard
+    user={authData.user}
+    language={selectedLanguage}
+    sessionToken={authData.sessionToken}
+  />
+);
 }
 
 
