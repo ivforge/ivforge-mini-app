@@ -35,6 +35,9 @@ const WALLET_DATA_URL =
 const WALLET_WITHDRAWAL_URL =
   `${SUPABASE_URL}/functions/v1/wallet-withdrawal`;
 
+const WALLET_ADMIN_URL =
+  `${SUPABASE_URL}/functions/v1/wallet-admin`;
+
 // ======================================================
 // 2. ТИПЫ АКТИВОВ И БАЛАНСОВ
 // ======================================================
@@ -307,4 +310,289 @@ export async function createRubWithdrawal(
     sessionToken,
     request as unknown as Record<string, unknown>,
   );
+}
+
+
+// ======================================================
+// 11. ТИПЫ АДМИНИСТРАТИВНОЙ ПАНЕЛИ
+// ======================================================
+
+export type WalletAdminRole = "owner" | "admin";
+export type WalletAdminDecision = "approve" | "reject";
+export type WalletAdminAdjustmentOperation = "credit" | "debit";
+
+export interface WalletAdminAccess {
+  is_admin: boolean;
+  role: WalletAdminRole;
+}
+
+export interface WalletAdminRequester {
+  first_name: string | null;
+  last_name: string | null;
+  username: string | null;
+  member_number: number | string | null;
+}
+
+export interface WalletAdminPendingWithdrawal {
+  id: string;
+  reference_code: string | null;
+  asset_code: "RUB";
+  amount: string | number;
+  fee: string | number;
+  status: "pending";
+  title: string | null;
+  description: string | null;
+  created_at: string;
+  method: RubWithdrawalMethod;
+  recipient: Record<string, string>;
+  requester: WalletAdminRequester | null;
+}
+
+export interface WalletAdminMember {
+  id: string;
+  first_name: string | null;
+  last_name: string | null;
+  username: string | null;
+  member_number: number | string | null;
+  app_language?: string | null;
+  is_premium?: boolean;
+  balances: Array<{
+    asset_code: WalletAssetCode;
+    total_balance: string;
+    frozen_balance: string;
+    available_balance: string;
+  }>;
+}
+
+export interface WalletAdminMembersResult {
+  members: WalletAdminMember[];
+  pagination: {
+    page: number;
+    page_size: number;
+    total: number;
+    has_more: boolean;
+  };
+}
+
+export interface WalletAdminMemberDetail {
+  profile: {
+    id: string;
+    first_name: string | null;
+    last_name: string | null;
+    username: string | null;
+    member_number: number | string | null;
+    language_code?: string | null;
+    app_language?: string | null;
+    is_premium?: boolean;
+  };
+  balances: WalletBalance[];
+}
+
+export interface WalletAdminBalanceAdjustmentRequest {
+  target_profile_id: string;
+  asset_code: WalletAssetCode;
+  operation: WalletAdminAdjustmentOperation;
+  amount: string;
+  reason: string;
+  idempotency_key: string;
+}
+
+export interface WalletAdminBalanceAdjustmentResult {
+  success: boolean;
+  duplicate: boolean;
+  audit_id?: string;
+  transaction: {
+    id: string;
+    reference_code: string;
+    asset_code: WalletAssetCode;
+    operation: WalletAdminAdjustmentOperation;
+    amount: string | number;
+    status: "completed";
+  };
+  balance: {
+    total_balance: string | number;
+    frozen_balance: string | number;
+    available_balance: string | number;
+  };
+}
+
+export interface WalletAdminAuditEntry {
+  id: string;
+  admin_profile_id: string;
+  target_profile_id: string;
+  transaction_id: string | null;
+  idempotency_key: string;
+  operation: WalletAdminAdjustmentOperation;
+  asset_code: WalletAssetCode;
+  amount: string | number;
+  reason: string;
+  before_total_balance: string | number;
+  before_frozen_balance: string | number;
+  before_available_balance: string | number;
+  after_total_balance: string | number;
+  after_frozen_balance: string | number;
+  after_available_balance: string | number;
+  created_at: string;
+  admin: WalletAdminRequester | null;
+  target: WalletAdminRequester | null;
+}
+
+// ======================================================
+// 12. ОБЩИЙ ЗАПРОС К АДМИНИСТРАТИВНОЙ ФУНКЦИИ
+// ======================================================
+
+async function requestWalletAdmin<T>(
+  sessionToken: string,
+  body: Record<string, unknown>,
+): Promise<T> {
+  return await requestEdgeFunction<T>(
+    WALLET_ADMIN_URL,
+    sessionToken,
+    body,
+  );
+}
+
+// ======================================================
+// 13. ПРОВЕРКА ПРАВ АДМИНИСТРАТОРА
+// ======================================================
+
+export async function checkWalletAdminAccess(
+  sessionToken: string,
+): Promise<WalletAdminAccess> {
+  return await requestWalletAdmin<WalletAdminAccess>(
+    sessionToken,
+    { action: "check_access" },
+  );
+}
+
+// ======================================================
+// 14. ПОЛУЧЕНИЕ ОЖИДАЮЩИХ ЗАЯВОК НА ВЫВОД
+// ======================================================
+
+export async function getWalletAdminPendingWithdrawals(
+  sessionToken: string,
+  limit = 50,
+): Promise<{
+  requests: WalletAdminPendingWithdrawal[];
+  count: number;
+  limit: number;
+}> {
+  return await requestWalletAdmin(
+    sessionToken,
+    { action: "list_pending", limit },
+  );
+}
+
+// ======================================================
+// 15. ОДОБРЕНИЕ ИЛИ ОТКЛОНЕНИЕ ЗАЯВКИ
+// ======================================================
+
+export async function processWalletAdminWithdrawal(
+  sessionToken: string,
+  request: {
+    transaction_id: string;
+    decision: WalletAdminDecision;
+    rejection_reason?: string;
+  },
+): Promise<{
+  success: boolean;
+  transaction: Record<string, unknown>;
+  balance: Record<string, unknown>;
+}> {
+  return await requestWalletAdmin(
+    sessionToken,
+    {
+      action: "process",
+      transaction_id: request.transaction_id,
+      decision: request.decision,
+      rejection_reason: request.rejection_reason ?? null,
+    },
+  );
+}
+
+// ======================================================
+// 16. СПИСОК УЧАСТНИКОВ
+// ======================================================
+
+export async function getWalletAdminMembers(
+  sessionToken: string,
+  options: {
+    page?: number;
+    pageSize?: number;
+    search?: string;
+  } = {},
+): Promise<WalletAdminMembersResult> {
+  return await requestWalletAdmin(
+    sessionToken,
+    {
+      action: "list_members",
+      page: options.page ?? 1,
+      page_size: options.pageSize ?? 20,
+      search: options.search ?? "",
+    },
+  );
+}
+
+// ======================================================
+// 17. ПРОФИЛЬ И БАЛАНСЫ УЧАСТНИКА
+// ======================================================
+
+export async function getWalletAdminMember(
+  sessionToken: string,
+  targetProfileId: string,
+): Promise<WalletAdminMemberDetail> {
+  return await requestWalletAdmin(
+    sessionToken,
+    {
+      action: "get_member",
+      target_profile_id: targetProfileId,
+    },
+  );
+}
+
+// ======================================================
+// 18. РУЧНАЯ КОРРЕКТИРОВКА БАЛАНСА — ТОЛЬКО OWNER
+// ======================================================
+
+export async function adjustWalletAdminBalance(
+  sessionToken: string,
+  request: WalletAdminBalanceAdjustmentRequest,
+): Promise<WalletAdminBalanceAdjustmentResult> {
+  return await requestWalletAdmin(
+    sessionToken,
+    {
+      action: "adjust_balance",
+      target_profile_id: request.target_profile_id,
+      asset_code: request.asset_code,
+      operation: request.operation,
+      amount: request.amount,
+      reason: request.reason,
+      idempotency_key: request.idempotency_key,
+    },
+  );
+}
+
+// ======================================================
+// 19. ЖУРНАЛ АДМИНИСТРАТИВНЫХ КОРРЕКТИРОВОК
+// ======================================================
+
+export async function getWalletAdminAuditLog(
+  sessionToken: string,
+  limit = 50,
+): Promise<{
+  entries: WalletAdminAuditEntry[];
+  count: number;
+}> {
+  return await requestWalletAdmin(
+    sessionToken,
+    { action: "list_audit", limit },
+  );
+}
+
+// ======================================================
+// 20. КЛЮЧ ИДЕМПОТЕНТНОСТИ ДЛЯ НОВОЙ АДМИН-ОПЕРАЦИИ
+// ======================================================
+
+export function createWalletOperationKey(): string {
+  return crypto.randomUUID();
 }
