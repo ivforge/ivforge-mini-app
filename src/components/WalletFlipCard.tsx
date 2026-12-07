@@ -48,8 +48,11 @@ function isCryptoAssetCode(code: WalletAssetCode): code is WalletCryptoAssetCode
   return code === "USDT" || code === "GRAMM" || code === "BTC" || code === "SOL" || code === "ETH";
 }
 
-function decimalToScaledInteger(value: string, precision: number): bigint | null {
-  const normalized = value.trim().replace(/\s/g, "").replace(",", ".");
+function decimalToScaledInteger(value: unknown, precision: number): bigint | null {
+  // Supabase/PostgREST can return NUMERIC values as either strings or numbers.
+  // Normalize both shapes before using string methods.
+  if (typeof value !== "string" && typeof value !== "number") return null;
+  const normalized = String(value).trim().replace(/\s/g, "").replace(",", ".");
   if (!/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(normalized)) return null;
   const [whole, fraction = ""] = normalized.split(".");
   if (fraction.length > precision) return null;
@@ -856,7 +859,7 @@ function WalletDetailsPanel({
         return;
       }
 
-      const walletAddress = cryptoWalletAddress.trim();
+      const walletAddress = String(cryptoWalletAddress ?? "").trim();
       if (!walletAddress || walletAddress.length > 128 || /[\u0000-\u001F\u007F]/.test(walletAddress)) {
         setWithdrawFormNotice(null);
         setWithdrawFormError(isEnglish ? "Enter a valid wallet address." : "Укажи корректный адрес кошелька.");
