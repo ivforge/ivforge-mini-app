@@ -879,7 +879,7 @@ function WalletDetailsPanel({
 
   const mutedText = isEnglish ? {
     total: "Total amount",
-    frozen: "Frozen on deposit",
+    frozen: "Frozen",
     available: "Available to withdraw",
     operations: "ASSET ACTIONS",
     buy: "Buy",
@@ -899,7 +899,7 @@ function WalletDetailsPanel({
     loading: "Updating…",
   } : {
     total: "Общая сумма",
-    frozen: "Заморожено на вкладе",
+    frozen: "Заморожено",
     available: "Доступно для вывода",
     operations: "ОПЕРАЦИИ С АКТИВОМ",
     buy: "Купить",
