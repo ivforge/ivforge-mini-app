@@ -418,23 +418,33 @@ export interface WalletAdminBalanceAdjustmentResult {
 
 export interface WalletAdminAuditEntry {
   id: string;
-  admin_profile_id: string;
+  event_type: "adjustment" | "withdrawal";
+  admin_profile_id: string | null;
   target_profile_id: string;
   transaction_id: string | null;
-  idempotency_key: string;
-  operation: WalletAdminAdjustmentOperation;
+  idempotency_key: string | null;
+  operation: WalletAdminAdjustmentOperation | "withdrawal";
   asset_code: WalletAssetCode;
   amount: string | number;
   reason: string;
-  before_total_balance: string | number;
-  before_frozen_balance: string | number;
-  before_available_balance: string | number;
-  after_total_balance: string | number;
-  after_frozen_balance: string | number;
-  after_available_balance: string | number;
   created_at: string;
   admin: WalletAdminRequester | null;
   target: WalletAdminRequester | null;
+
+  // Дополнительные поля ручной корректировки.
+  before_total_balance?: string | number;
+  before_frozen_balance?: string | number;
+  before_available_balance?: string | number;
+  after_total_balance?: string | number;
+  after_frozen_balance?: string | number;
+  after_available_balance?: string | number;
+
+  // Дополнительные поля заявки на вывод.
+  status?: WalletTransactionStatus;
+  decision?: WalletAdminDecision | null;
+  method?: RubWithdrawalMethod | null;
+  reference_code?: string | null;
+  processed_at?: string | null;
 }
 
 // ======================================================
@@ -595,4 +605,102 @@ export async function getWalletAdminAuditLog(
 
 export function createWalletOperationKey(): string {
   return crypto.randomUUID();
+}
+
+
+// ======================================================
+// 21. ТИПЫ УНИВЕРСАЛЬНОГО ПРОСМОТРА ТАБЛИЦ
+// ======================================================
+
+export type WalletAdminTableKey =
+  | "profiles"
+  | "wallet_balances"
+  | "wallet_transactions"
+  | "app_sessions"
+  | "telegram_auth_replays"
+  | "ivforge_admins"
+  | "ivforge_admin_audit_log";
+
+export interface WalletAdminTableColumn {
+  name: string;
+  type: string;
+  label: string;
+}
+
+export interface WalletAdminTableHiddenColumn {
+  name: string;
+  reason: string;
+}
+
+export interface WalletAdminTableInfo {
+  key: WalletAdminTableKey;
+  label: string;
+  columns: WalletAdminTableColumn[];
+  hidden_columns: WalletAdminTableHiddenColumn[];
+  read_only: boolean;
+}
+
+export interface WalletAdminTablesResult {
+  tables: WalletAdminTableInfo[];
+}
+
+export interface WalletAdminTableResult {
+  table: WalletAdminTableKey;
+  label: string;
+  columns: WalletAdminTableColumn[];
+  hidden_columns: WalletAdminTableHiddenColumn[];
+  rows: Array<Record<string, unknown>>;
+  pagination: {
+    page: number;
+    page_size: number;
+    total: number;
+    has_more: boolean;
+  };
+  sort: {
+    column: string;
+    direction: "asc" | "desc";
+  };
+  fetched_at: string;
+}
+
+// ======================================================
+// 22. ПОЛУЧЕНИЕ СПИСКА ДОСТУПНЫХ ТАБЛИЦ
+// ======================================================
+
+export async function getWalletAdminTables(
+  sessionToken: string,
+): Promise<WalletAdminTablesResult> {
+  return await requestWalletAdmin(
+    sessionToken,
+    { action: "list_tables" },
+  );
+}
+
+// ======================================================
+// 23. ПОЛУЧЕНИЕ ЗАПИСЕЙ ВЫБРАННОЙ ТАБЛИЦЫ
+// ======================================================
+
+export async function getWalletAdminTable(
+  sessionToken: string,
+  options: {
+    table: WalletAdminTableKey;
+    page?: number;
+    pageSize?: number;
+    search?: string;
+    sortBy?: string;
+    sortDirection?: "asc" | "desc";
+  },
+): Promise<WalletAdminTableResult> {
+  return await requestWalletAdmin(
+    sessionToken,
+    {
+      action: "list_table",
+      table: options.table,
+      page: options.page ?? 1,
+      page_size: options.pageSize ?? 25,
+      search: options.search ?? "",
+      ...(options.sortBy ? { sort_by: options.sortBy } : {}),
+      ...(options.sortDirection ? { sort_direction: options.sortDirection } : {}),
+    },
+  );
 }
