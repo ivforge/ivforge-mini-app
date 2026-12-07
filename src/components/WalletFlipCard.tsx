@@ -65,6 +65,23 @@ function normalizeAmountInput(value: string, precision: number): string {
   return `${whole}.${parts.slice(1).join("").slice(0, precision)}`;
 }
 
+// Надёжный UUID для защиты от повторной отправки.
+// Используем getRandomValues, чтобы не зависеть от поддержки randomUUID
+// в конкретной версии Telegram WebView.
+function createRequestIdempotencyKey(): string {
+  const cryptoApi = globalThis.crypto;
+  if (!cryptoApi || typeof cryptoApi.getRandomValues !== "function") {
+    throw new Error("Не удалось создать защищённый ключ заявки. Обнови Telegram и открой приложение снова.");
+  }
+
+  const bytes = new Uint8Array(16);
+  cryptoApi.getRandomValues(bytes);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 // ======================================================
 // 1. ОСНОВНЫЕ БАЛАНСЫ — RU / EN
 // ======================================================
@@ -792,65 +809,74 @@ function WalletDetailsPanel({
   }
 
   // Отправляем заявку на вывод криптоактива в его фиксированной сети.
-  // Точная проверка адреса повторно выполняется на сервере.
+  // Обработчик сразу показывает состояние отправки, а все ошибки
+  // перехватываются и отображаются пользователю внутри формы.
   async function handleCryptoWithdrawSubmit() {
-    if (withdrawSubmitting || !isCryptoAsset || !cryptoConfig) return;
+    if (withdrawSubmitting) return;
 
     setWithdrawFormError(null);
-    setWithdrawFormNotice(null);
-
-    if (!sessionToken) {
-      setWithdrawFormError(
-        isEnglish
-          ? "Your secure session is not available. Reopen the app."
-          : "Защищённая сессия недоступна. Переоткрой приложение."
-      );
-      return;
-    }
-
-    const normalizedAmount = withdrawAmount.trim().replace(/\s/g, "").replace(",", ".");
-    const amountPattern = new RegExp(`^(?:0|[1-9]\\d{0,11})(?:\\.\\d{1,${cryptoConfig.precision}})?$`);
-    if (!amountPattern.test(normalizedAmount)) {
-      setWithdrawFormError(
-        isEnglish
-          ? `Enter a valid amount with up to ${cryptoConfig.precision} decimal places.`
-          : `Укажи корректную сумму — не более ${cryptoConfig.precision} знаков после запятой.`
-      );
-      return;
-    }
-
-    const amountScaled = decimalToScaledInteger(normalizedAmount, cryptoConfig.precision);
-    const availableScaled = decimalToScaledInteger(assetBalance?.available_balance ?? "0", cryptoConfig.precision);
-    if (amountScaled === null || amountScaled <= 0n) {
-      setWithdrawFormError(isEnglish ? "Enter an amount greater than zero." : "Укажи сумму больше нуля.");
-      return;
-    }
-    if (availableScaled === null || amountScaled > availableScaled) {
-      setWithdrawFormError(isEnglish ? "The amount exceeds the available balance." : "Сумма превышает доступный баланс.");
-      return;
-    }
-
-    const walletAddress = cryptoWalletAddress.trim();
-    if (!walletAddress || walletAddress.length > 128 || /[\u0000-\u001F\u007F]/.test(walletAddress)) {
-      setWithdrawFormError(isEnglish ? "Enter a valid wallet address." : "Укажи корректный адрес кошелька.");
-      return;
-    }
-
-    const fingerprint = JSON.stringify({
-      asset_code: assetCode,
-      amount: normalizedAmount,
-      network: cryptoConfig.network,
-      wallet_address: walletAddress,
-    });
-
-    let idempotencyKey = withdrawIdempotency?.key;
-    if (!withdrawIdempotency || withdrawIdempotency.fingerprint !== fingerprint) {
-      idempotencyKey = crypto.randomUUID();
-      setWithdrawIdempotency({ fingerprint, key: idempotencyKey });
-    }
-
+    setWithdrawFormNotice(isEnglish ? "Checking request details…" : "Проверяем данные заявки…");
     setWithdrawSubmitting(true);
+
     try {
+      if (!isCryptoAsset || !cryptoConfig) {
+        throw new Error(isEnglish ? "Withdrawal is not available for this asset." : "Вывод для этого актива недоступен.");
+      }
+
+      if (!sessionToken) {
+        throw new Error(
+          isEnglish
+            ? "Your secure session is not available. Reopen the app."
+            : "Защищённая сессия недоступна. Переоткрой приложение."
+        );
+      }
+
+      const normalizedAmount = withdrawAmount.trim().replace(/\s/g, "").replace(",", ".");
+      const amountPattern = new RegExp(`^(?:0|[1-9]\\d{0,11})(?:\\.\\d{1,${cryptoConfig.precision}})?$`);
+      if (!amountPattern.test(normalizedAmount)) {
+        setWithdrawFormNotice(null);
+        setWithdrawFormError(
+          isEnglish
+            ? `Enter a valid amount with up to ${cryptoConfig.precision} decimal places.`
+            : `Укажи корректную сумму — не более ${cryptoConfig.precision} знаков после запятой.`
+        );
+        return;
+      }
+
+      const amountScaled = decimalToScaledInteger(normalizedAmount, cryptoConfig.precision);
+      const availableScaled = decimalToScaledInteger(assetBalance?.available_balance ?? "0", cryptoConfig.precision);
+      if (amountScaled === null || amountScaled <= 0n) {
+        setWithdrawFormNotice(null);
+        setWithdrawFormError(isEnglish ? "Enter an amount greater than zero." : "Укажи сумму больше нуля.");
+        return;
+      }
+      if (availableScaled === null || amountScaled > availableScaled) {
+        setWithdrawFormNotice(null);
+        setWithdrawFormError(isEnglish ? "The amount exceeds the available balance." : "Сумма превышает доступный баланс.");
+        return;
+      }
+
+      const walletAddress = cryptoWalletAddress.trim();
+      if (!walletAddress || walletAddress.length > 128 || /[\u0000-\u001F\u007F]/.test(walletAddress)) {
+        setWithdrawFormNotice(null);
+        setWithdrawFormError(isEnglish ? "Enter a valid wallet address." : "Укажи корректный адрес кошелька.");
+        return;
+      }
+
+      const fingerprint = JSON.stringify({
+        asset_code: assetCode,
+        amount: normalizedAmount,
+        network: cryptoConfig.network,
+        wallet_address: walletAddress,
+      });
+
+      let idempotencyKey = withdrawIdempotency?.key;
+      if (!withdrawIdempotency || withdrawIdempotency.fingerprint !== fingerprint) {
+        idempotencyKey = createRequestIdempotencyKey();
+        setWithdrawIdempotency({ fingerprint, key: idempotencyKey });
+      }
+
+      setWithdrawFormNotice(isEnglish ? "Sending request securely…" : "Безопасно отправляем заявку на сервер…");
       const result = await createCryptoWithdrawal(sessionToken, {
         asset_code: assetCode,
         amount: normalizedAmount,
@@ -863,6 +889,7 @@ function WalletDetailsPanel({
       setWithdrawIdempotency(null);
       closeWithdrawModal();
 
+      // Обновляем баланс и историю после подтверждённого ответа сервера.
       try {
         const refreshed = await getWalletAsset(sessionToken, assetCode);
         setAssetBalance(refreshed.balance);
@@ -879,6 +906,8 @@ function WalletDetailsPanel({
         void loadHistory(true, historyDirection, historyPeriod);
       }
     } catch (error: unknown) {
+      console.error("IVFORGE crypto withdrawal request failed:", error);
+      setWithdrawFormNotice(null);
       setWithdrawFormError(
         error instanceof Error
           ? error.message
@@ -2610,10 +2639,23 @@ function WalletDetailsPanel({
               </div>
             </div>
 
+            {withdrawFormError && (
+              <div className="wd-modal-error" role="alert">{withdrawFormError}</div>
+            )}
+            {withdrawFormNotice && (
+              <div className="wd-modal-notice" role="status">{withdrawFormNotice}</div>
+            )}
+
             <button
               type="button"
               className="wd-modal-submit"
-              onClick={assetCode === "RUB" ? handleWithdrawSubmit : handleCryptoWithdrawSubmit}
+              onClick={() => {
+                if (assetCode === "RUB") {
+                  void handleWithdrawSubmit();
+                } else {
+                  void handleCryptoWithdrawSubmit();
+                }
+              }}
               disabled={withdrawSubmitting}
               aria-busy={withdrawSubmitting}
             >
@@ -2625,13 +2667,6 @@ function WalletDetailsPanel({
                 ? (isEnglish ? "Sending…" : "Отправляем…")
                 : (isEnglish ? "Submit request" : "Отправить заявку")}
             </button>
-
-            {withdrawFormError && (
-              <div className="wd-modal-error" role="alert">{withdrawFormError}</div>
-            )}
-            {withdrawFormNotice && (
-              <div className="wd-modal-notice" role="status">{withdrawFormNotice}</div>
-            )}
 
             <div className="wd-modal-footnote">
               <span aria-hidden="true">ⓘ</span>
