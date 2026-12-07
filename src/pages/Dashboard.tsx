@@ -62,6 +62,9 @@ export interface DashboardUser {
 interface DashboardProps {
   user: DashboardUser;
   language: Language;
+
+  // Токен действующей сессии IVFORGE.
+  sessionToken?: string;
 }
 
 
