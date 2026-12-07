@@ -1,42 +1,52 @@
 
 /*
 =========================================================
- IVFORGE — ГЛОБАЛЬНЫЕ СТИЛИ
+ IVFORGE — ОСНОВНЫЕ СТИЛИ ПРИЛОЖЕНИЯ
 =========================================================
 
- Содержит оформление:
- 1. Welcome Screen.
- 2. Главной страницы кабинета.
- 3. Двусторонней карточки кошелька.
- 4. Персональной карты участника.
- 5. Быстрого доступа.
- 6. Нижней навигации.
-
- Стиль бренда:
- - Чёрный фон.
+ Фирменный стиль:
+ - Чистый чёрный фон.
  - Графитовые поверхности.
  - Белая типографика.
  - Неоново-салатовые акценты.
- - Без фоновых свечений и градиентов.
+ - Без фоновых свечений.
+ - Без декоративных волн и градиентов.
+
+ Компоненты:
+ - Welcome Screen.
+ - Главная страница.
+ - Двусторонний кошелёк.
+ - Персональная карта участника.
+ - Быстрый доступ.
+ - Нижняя навигация.
 */
 
 
 /* =====================================================
-   1. ЦВЕТА И СБРОС СТАНДАРТНЫХ СТИЛЕЙ
+   1. ЦВЕТОВАЯ СИСТЕМА
 ===================================================== */
 
 :root {
   color-scheme: dark;
 
   --iv-black: #000000;
-  --iv-surface: #0b0b0b;
-  --iv-surface-light: #111111;
-  --iv-border: #303030;
+  --iv-surface: #080808;
+  --iv-card: #101010;
+  --iv-card-active: #171b0c;
+
+  --iv-border: #343434;
+  --iv-border-light: #555555;
+
   --iv-lime: #b6ff00;
   --iv-white: #ffffff;
-  --iv-gray: #999999;
-  --iv-muted: #666666;
+  --iv-gray: #aaaaaa;
+  --iv-muted: #777777;
 }
+
+
+/* =====================================================
+   2. СБРОС СТАНДАРТНЫХ СТИЛЕЙ
+===================================================== */
 
 * {
   margin: 0;
@@ -44,42 +54,63 @@
   box-sizing: border-box;
 }
 
-html,
+html {
+  width: 100%;
+  min-width: 320px;
+  min-height: 100%;
+
+  background: #000000;
+
+  -webkit-text-size-adjust: 100%;
+}
+
 body,
 #root {
   width: 100%;
   min-width: 320px;
   min-height: 100%;
-  background: var(--iv-black);
+
+  background: #000000;
 }
 
 body {
-  color: var(--iv-white);
-  font-family: Arial, Helvetica, sans-serif;
+  color: #ffffff;
+
+  font-family:
+    Arial,
+    Helvetica,
+    sans-serif;
+
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+
+  overflow-x: hidden;
 }
 
 button {
   font: inherit;
+  -webkit-tap-highlight-color: transparent;
 }
 
-button:disabled {
-  cursor: not-allowed;
+button:focus-visible {
+  outline: 2px solid var(--iv-lime);
+  outline-offset: 3px;
 }
 
 
 /* =====================================================
-   2. WELCOME SCREEN
+   3. WELCOME SCREEN
 ===================================================== */
 
 .welcome-screen {
   width: 100%;
+
   min-height: 100vh;
   min-height: 100svh;
 
   display: flex;
   flex-direction: column;
+
   align-items: center;
   justify-content: center;
 
@@ -91,6 +122,7 @@ button:disabled {
   padding-left: max(12px, env(safe-area-inset-left));
 
   background: #000000;
+
   overflow-x: hidden;
 }
 
@@ -98,6 +130,7 @@ button:disabled {
   position: relative;
 
   width: min(88vw, 1120px);
+
   aspect-ratio: 1.74 / 1;
 
   overflow: hidden;
@@ -143,6 +176,7 @@ button:disabled {
 .language-button {
   width: 100%;
   min-width: 0;
+
   min-height: clamp(42px, 11.5vw, 144px);
 
   display: flex;
@@ -177,6 +211,7 @@ button:disabled {
 
 .language-flag {
   width: clamp(26px, 7.5vw, 98px);
+
   aspect-ratio: 3 / 2;
 
   display: flex;
@@ -198,6 +233,7 @@ button:disabled {
 .language-divider {
   width: 2px;
   height: clamp(22px, 5.3vw, 66px);
+
   flex-shrink: 0;
 
   background: var(--iv-lime);
@@ -216,6 +252,7 @@ button:disabled {
 .language-button.selected {
   background: var(--iv-lime);
   color: #000000;
+
   border-color: var(--iv-lime);
 }
 
@@ -238,38 +275,38 @@ button:disabled {
 
 
 /* =====================================================
-   3. ОСНОВНАЯ ОБОЛОЧКА КАБИНЕТА
+   4. ОСНОВНАЯ ОБОЛОЧКА КАБИНЕТА
 ===================================================== */
 
 .dashboard-shell {
   width: 100%;
+
   min-height: 100vh;
   min-height: 100svh;
 
   display: flex;
   flex-direction: column;
 
-  background: var(--iv-black);
+  background: #000000;
 }
 
 .dashboard-main {
   width: 100%;
-  max-width: 1000px;
+  max-width: 850px;
 
   margin: 0 auto;
 
   flex: 1;
 
-  padding:
-    max(20px, env(safe-area-inset-top))
-    16px
-    calc(105px + env(safe-area-inset-bottom));
-
+  padding-top: max(14px, env(safe-area-inset-top));
+  padding-right: 12px;
+  padding-bottom: calc(90px + env(safe-area-inset-bottom));
+  padding-left: 12px;
 }
 
 
 /* =====================================================
-   4. ГЛАВНАЯ СТРАНИЦА
+   5. ГЛАВНАЯ СТРАНИЦА
 ===================================================== */
 
 .dashboard-home {
@@ -278,7 +315,7 @@ button:disabled {
   display: flex;
   flex-direction: column;
 
-  gap: 30px;
+  gap: 20px;
 }
 
 .dashboard-secondary-page {
@@ -287,18 +324,21 @@ button:disabled {
   display: flex;
   flex-direction: column;
 
-  gap: 22px;
+  gap: 18px;
 }
 
 .dashboard-page-title {
-  font-size: 25px;
+  color: var(--iv-white);
+
+  font-size: 23px;
   font-weight: 700;
-  letter-spacing: 0.3px;
+
+  letter-spacing: 0.2px;
 }
 
 
 /* =====================================================
-   5. КОНТЕЙНЕР ДВУСТОРОННЕЙ КАРТЫ
+   6. КОНТЕЙНЕР ДВУСТОРОННЕЙ КАРТЫ
 ===================================================== */
 
 .wallet-flip-section {
@@ -306,16 +346,11 @@ button:disabled {
   min-width: 0;
 }
 
-/*
- * Перспектива обеспечивает объёмное вращение.
- * Сама карточка остаётся плоской и аккуратной.
- */
-
 .wallet-flip-container {
   width: 100%;
 
-  perspective: 1400px;
-  -webkit-perspective: 1400px;
+  perspective: 1300px;
+  -webkit-perspective: 1300px;
 }
 
 .wallet-flip-inner {
@@ -332,23 +367,23 @@ button:disabled {
   transition: transform 650ms ease;
 }
 
-/* Поворот на 180 градусов */
+/* Поворот обеих сторон карты */
 .wallet-flip-container.is-flipped .wallet-flip-inner {
   transform: rotateY(180deg);
   -webkit-transform: rotateY(180deg);
 }
 
-/* Общие параметры двух сторон карточки */
+/* Общая рамка обеих сторон */
 .wallet-flip-face {
   grid-area: 1 / 1;
 
   width: 100%;
   min-width: 0;
 
-  border: 1px solid var(--iv-border);
-  border-radius: 20px;
+  background: #080808;
 
-  background: var(--iv-surface);
+  border: 1px solid var(--iv-border);
+  border-radius: 17px;
 
   overflow: hidden;
 
@@ -356,7 +391,7 @@ button:disabled {
   -webkit-backface-visibility: hidden;
 }
 
-/* Лицевая сторона — кошелёк */
+/* Лицевая сторона */
 .wallet-flip-front {
   position: relative;
   z-index: 2;
@@ -364,12 +399,12 @@ button:disabled {
   display: flex;
   flex-direction: column;
 
-  padding: 17px;
+  padding: 12px;
 
-  min-height: 440px;
+  min-height: 0;
 }
 
-/* Обратная сторона — персональная карта */
+/* Обратная сторона */
 .wallet-flip-back {
   position: relative;
   z-index: 1;
@@ -377,7 +412,9 @@ button:disabled {
   display: flex;
   flex-direction: column;
 
-  padding: 16px;
+  padding: 11px;
+
+  min-height: 0;
 
   transform: rotateY(180deg);
   -webkit-transform: rotateY(180deg);
@@ -385,7 +422,7 @@ button:disabled {
 
 
 /* =====================================================
-   6. ЗАГОЛОВОК КОШЕЛЬКА
+   7. ЗАГОЛОВОК КОШЕЛЬКА
 ===================================================== */
 
 .wallet-heading {
@@ -395,22 +432,24 @@ button:disabled {
   align-items: center;
   justify-content: space-between;
 
-  gap: 12px;
+  gap: 10px;
+
+  min-height: 31px;
 }
 
 .wallet-heading-title {
   color: var(--iv-white);
 
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 800;
 
-  letter-spacing: 1.1px;
+  letter-spacing: 0.6px;
 }
 
-/* Кнопка глаза */
+/* Единственная кнопка глаза */
 .wallet-eye-button {
-  width: 38px;
-  height: 38px;
+  width: 35px;
+  height: 35px;
 
   display: flex;
   align-items: center;
@@ -418,11 +457,11 @@ button:disabled {
 
   flex-shrink: 0;
 
-  background: #151515;
+  background: #111111;
   color: var(--iv-lime);
 
-  border: 1px solid #363636;
-  border-radius: 11px;
+  border: 1px solid #373737;
+  border-radius: 10px;
 
   cursor: pointer;
 
@@ -432,162 +471,140 @@ button:disabled {
 }
 
 .wallet-eye-button:active {
-  background: #242424;
+  background: #222222;
 }
 
 
 /* =====================================================
-   7. ГЛАВНЫЙ БАЛАНС
+   8. КРУПНЫЙ БАЛАНС
 ===================================================== */
 
 .wallet-main-balance {
-  position: relative;
-
   width: 100%;
-  min-height: 110px;
-
-  margin-top: 15px;
-  padding: 15px;
+  min-height: 77px;
 
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
+  flex-direction: row;
 
-  background: #111111;
+  align-items: center;
+  justify-content: flex-start;
 
-  border: 1px solid #292929;
-  border-radius: 15px;
+  gap: 12px;
+
+  margin-top: 5px;
+  padding: 5px 4px;
 }
 
-.wallet-balance-name {
-  color: var(--iv-gray);
-
-  font-size: 12px;
-  font-weight: 600;
-
-  letter-spacing: 0.7px;
-  text-transform: uppercase;
-}
-
-.wallet-balance-value {
-  margin-top: 9px;
-
-  color: var(--iv-lime);
-
-  font-size: clamp(27px, 7vw, 38px);
-  line-height: 1.1;
-  font-weight: 800;
-
-  letter-spacing: -0.5px;
-
-  overflow-wrap: anywhere;
-}
-
-.wallet-balance-visibility {
-  position: absolute;
-
-  right: 15px;
-  top: 50%;
-
-  transform: translateY(-50%);
-
-  width: 34px;
-  height: 34px;
+/* Иконка выбранной валюты */
+.wallet-main-icon {
+  width: 48px;
+  height: 48px;
 
   display: flex;
   align-items: center;
   justify-content: center;
 
-  color: var(--iv-gray);
-  background: transparent;
+  flex-shrink: 0;
 
-  border: none;
+  color: var(--iv-lime);
+}
 
-  cursor: pointer;
+/* Значение баланса */
+.wallet-balance-value {
+  min-width: 0;
+
+  color: var(--iv-lime);
+
+  font-size: clamp(29px, 8vw, 43px);
+  font-weight: 800;
+
+  line-height: 1.05;
+  letter-spacing: -0.8px;
+
+  overflow-wrap: anywhere;
 }
 
 
 /* =====================================================
-   8. ГРУППЫ БАЛАНСОВ
+   9. КАРТОЧКИ АКТИВОВ
 ===================================================== */
 
 .wallet-assets-group {
   width: 100%;
-  margin-top: 17px;
+
+  margin-top: 7px;
 }
 
-.wallet-assets-label {
-  margin-bottom: 10px;
-
-  color: var(--iv-gray);
-
-  font-size: 10px;
-  font-weight: 700;
-
-  letter-spacing: 1px;
-}
-
-/* Пять карточек в одном ряду */
+/* Два ряда по пять карточек */
 .wallet-assets-grid {
-  display: grid;
+  width: 100%;
 
+  display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
 
   gap: 7px;
 }
 
-/* Карточка отдельного актива */
+/* Одна карточка актива */
 .wallet-asset-card {
+  width: 100%;
   min-width: 0;
-  min-height: 61px;
+  min-height: 76px;
 
   display: flex;
   flex-direction: column;
+
   align-items: center;
   justify-content: center;
 
-  gap: 5px;
+  gap: 4px;
 
-  padding: 7px 3px;
+  padding: 6px 2px;
 
-  background: #111111;
+  background: #101010;
   color: var(--iv-white);
 
-  border: 1px solid #303030;
-  border-radius: 11px;
+  border: 1px solid #343434;
+  border-radius: 10px;
 
   cursor: pointer;
 
   transition:
-    border-color 0.2s ease,
-    background-color 0.2s ease,
-    color 0.2s ease;
+    border-color 0.18s ease,
+    background-color 0.18s ease,
+    color 0.18s ease;
 }
 
-/* Значок актива */
+/* Иконка актива */
 .wallet-asset-symbol {
-  min-height: 20px;
+  width: 29px;
+  height: 29px;
 
   display: flex;
   align-items: center;
   justify-content: center;
 
-  color: var(--iv-lime);
+  flex-shrink: 0;
 
-  font-size: 17px;
-  font-weight: 700;
-  line-height: 1;
+  color: var(--iv-lime);
+}
+
+.wallet-asset-symbol svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 /* Название актива */
 .wallet-asset-title {
+  display: block;
+
   max-width: 100%;
 
-  color: #d7d7d7;
+  color: var(--iv-white);
 
-  font-size: 10px;
-  font-weight: 600;
+  font-size: clamp(9px, 2.8vw, 12px);
+  font-weight: 800;
 
   line-height: 1.1;
 
@@ -595,26 +612,56 @@ button:disabled {
   white-space: nowrap;
 }
 
-/* Выбранный актив */
-.wallet-asset-card.active {
-  background: #1b1b1b;
-  border-color: var(--iv-lime);
+/* Подписи основных валют */
+.wallet-asset-subtitle {
+  display: block;
+
+  max-width: 100%;
+
+  color: #aaaaaa;
+
+  font-size: clamp(8px, 2.35vw, 10px);
+  font-weight: 400;
+
+  line-height: 1.1;
+
+  text-align: center;
+  white-space: nowrap;
 }
 
+/* Активная карточка */
+.wallet-asset-card.active {
+  background: #171b0c;
+  border: 1.5px solid var(--iv-lime);
+}
+
+.wallet-asset-card.active .wallet-asset-symbol,
 .wallet-asset-card.active .wallet-asset-title {
   color: var(--iv-lime);
 }
 
 
+/* Второй ряд — криптовалюты */
+.wallet-crypto-group {
+  margin-top: 7px;
+}
+
+.crypto-asset-card {
+  min-height: 67px;
+
+  gap: 5px;
+}
+
+
 /* =====================================================
-   9. ОБРАТНАЯ СТОРОНА — КАРТА УЧАСТНИКА
+   10. ОБРАТНАЯ СТОРОНА — ПЕРСОНАЛЬНАЯ КАРТА
 ===================================================== */
 
 .ivforge-member-card {
   position: relative;
 
   width: 100%;
-  min-height: 400px;
+  min-height: 310px;
 
   flex: 1;
 
@@ -622,13 +669,13 @@ button:disabled {
   flex-direction: column;
   justify-content: space-between;
 
-  padding: 22px;
+  padding: 17px;
 
   background: #090909;
   color: var(--iv-white);
 
-  border: 1px solid #393939;
-  border-radius: 17px;
+  border: 1px solid #353535;
+  border-radius: 12px;
 
   overflow: hidden;
 }
@@ -640,31 +687,42 @@ button:disabled {
   display: flex;
   flex-direction: column;
 
-  gap: 7px;
+  gap: 5px;
 }
 
+/* Текстовый логотип */
 .member-card-brand {
-  color: var(--iv-lime);
+  display: flex;
+  align-items: center;
 
-  font-size: clamp(25px, 7vw, 35px);
+  color: var(--iv-white);
+
+  font-size: clamp(25px, 7vw, 34px);
+  font-style: italic;
   font-weight: 900;
+
+  letter-spacing: -1.6px;
+  line-height: 1;
+}
+
+.member-card-brand strong {
+  color: var(--iv-lime);
+  font-weight: 900;
+}
+
+.member-card-type {
+  color: #aaaaaa;
+
+  font-size: 9px;
+  font-weight: 600;
 
   letter-spacing: 2px;
 }
 
-.member-card-type {
-  color: #888888;
-
-  font-size: 10px;
-  font-weight: 600;
-
-  letter-spacing: 1.7px;
-}
-
 /* Чип банковской карты */
 .member-card-chip {
-  margin-top: 25px;
-  margin-bottom: 25px;
+  margin-top: 17px;
+  margin-bottom: 17px;
 
   display: flex;
   align-items: center;
@@ -674,82 +732,103 @@ button:disabled {
 .member-card-details {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-}
 
-.member-card-name-label,
-.member-card-number-label,
-.member-card-status-label {
-  color: #888888;
-
-  font-size: 9px;
-  font-weight: 700;
-
-  letter-spacing: 1.2px;
+  gap: 6px;
 }
 
 .member-card-name {
   color: var(--iv-white);
 
-  font-size: clamp(17px, 4.5vw, 23px);
-  font-weight: 700;
+  font-size: clamp(16px, 4.5vw, 22px);
+  font-weight: 800;
 
-  letter-spacing: 0.5px;
+  letter-spacing: 0.3px;
 
   overflow-wrap: anywhere;
 }
 
 .member-card-username {
-  color: var(--iv-lime);
+  color: #aaaaaa;
 
   font-size: 14px;
   font-weight: 500;
 }
 
-/* Нижняя часть карты */
+/* Нижний блок карты */
 .member-card-footer {
   display: flex;
   flex-direction: column;
 
-  gap: 20px;
+  gap: 11px;
 
-  margin-top: 30px;
+  margin-top: 20px;
 }
 
 .member-card-number-block,
 .member-card-status {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+
+  gap: 5px;
+}
+
+.member-card-number-label,
+.member-card-status-label {
+  color: #999999;
+
+  font-size: 9px;
+  font-weight: 700;
+
+  letter-spacing: 1.1px;
 }
 
 .member-card-number {
-  color: var(--iv-white);
+  color: var(--iv-lime);
 
   font-size: 21px;
   font-weight: 800;
 
-  letter-spacing: 1.5px;
+  letter-spacing: 1px;
+}
+
+.member-card-divider {
+  width: 100%;
+  height: 1px;
+
+  background: #414141;
 }
 
 .member-card-status-value {
+  display: flex;
+  align-items: center;
+
+  gap: 8px;
+
   color: var(--iv-lime);
 
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
 }
 
-/* Кнопка возврата к кошельку */
+/* Корона статуса участника */
+.member-card-crown {
+  color: var(--iv-lime);
+
+  font-size: 19px;
+  line-height: 1;
+}
+
+/* Кнопка возврата на карте */
 .member-card-return {
   position: absolute;
 
-  top: 18px;
-  right: 18px;
+  top: 14px;
+  right: 14px;
 }
 
 
 /* =====================================================
-   10. БЫСТРЫЙ ДОСТУП
+   11. БЫСТРЫЙ ДОСТУП
 ===================================================== */
 
 .dashboard-quick-access {
@@ -758,53 +837,74 @@ button:disabled {
   display: flex;
   flex-direction: column;
 
-  gap: 15px;
+  gap: 12px;
 }
 
+/* Заголовок с короткой салатовой линией */
 .dashboard-section-title {
+  display: flex;
+  align-items: center;
+
+  gap: 10px;
+
   color: var(--iv-white);
 
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 15px;
+  font-weight: 800;
 
-  letter-spacing: 1px;
+  letter-spacing: 0.5px;
+  line-height: 1.2;
 }
 
+.dashboard-title-marker {
+  display: block;
+
+  width: 4px;
+  height: 20px;
+
+  flex-shrink: 0;
+
+  background: var(--iv-lime);
+  border-radius: 5px;
+}
+
+/* Две кнопки в одном горизонтальном ряду */
 .quick-access-grid {
   width: 100%;
 
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 
-  gap: 12px;
+  gap: 10px;
 }
 
+/* Горизонтальная кнопка быстрого доступа */
 .quick-access-card {
+  width: 100%;
   min-width: 0;
-  min-height: 100px;
+  min-height: 59px;
 
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  flex-direction: row;
+
+  align-items: center;
   justify-content: space-between;
 
-  gap: 14px;
+  gap: 7px;
 
-  padding: 15px;
+  padding: 9px 10px;
 
-  background: var(--iv-surface);
-
+  background: #090909;
   color: var(--iv-white);
 
-  border: 1px solid var(--iv-border);
-  border-radius: 15px;
+  border: 1px solid #424242;
+  border-radius: 12px;
 
-  text-align: left;
   cursor: pointer;
 
   transition:
-    border-color 0.2s ease,
-    background-color 0.2s ease;
+    background-color 0.18s ease,
+    border-color 0.18s ease;
 }
 
 .quick-access-card:active {
@@ -812,30 +912,55 @@ button:disabled {
   border-color: var(--iv-lime);
 }
 
+/* Иконка слева */
 .quick-access-icon {
   display: flex;
   align-items: center;
+  justify-content: center;
+
+  flex-shrink: 0;
 
   color: var(--iv-lime);
 }
 
+/* Название по центру */
 .quick-access-title {
+  flex: 1;
+  min-width: 0;
+
   color: var(--iv-white);
 
-  font-size: 14px;
+  font-size: clamp(11px, 3.3vw, 15px);
   font-weight: 700;
+
+  line-height: 1.15;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* Стрелка справа */
+.quick-access-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  flex-shrink: 0;
+
+  color: #aaaaaa;
 }
 
 
 /* =====================================================
-   11. ВРЕМЕННЫЕ СТРАНИЦЫ РАЗДЕЛОВ
+   12. ВРЕМЕННЫЕ СТРАНИЦЫ
 ===================================================== */
 
 .dashboard-placeholder {
-  min-height: 230px;
+  width: 100%;
+  min-height: 200px;
 
   display: flex;
   flex-direction: column;
+
   align-items: center;
   justify-content: center;
 
@@ -848,7 +973,7 @@ button:disabled {
   background: var(--iv-surface);
 
   border: 1px solid var(--iv-border);
-  border-radius: 18px;
+  border-radius: 16px;
 
   text-align: center;
 }
@@ -860,7 +985,7 @@ button:disabled {
 
 
 /* =====================================================
-   12. НИЖНЯЯ НАВИГАЦИЯ
+   13. НИЖНЯЯ НАВИГАЦИЯ
 ===================================================== */
 
 .dashboard-bottom-navigation {
@@ -873,19 +998,19 @@ button:disabled {
   z-index: 100;
 
   width: 100%;
-  min-height: 76px;
+  min-height: 70px;
 
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
 
   padding:
-    8px
-    8px
-    max(8px, env(safe-area-inset-bottom));
+    6px
+    5px
+    max(7px, env(safe-area-inset-bottom));
 
   background: #080808;
 
-  border-top: 1px solid #292929;
+  border-top: 1px solid #333333;
 }
 
 /* Кнопка навигации */
@@ -894,15 +1019,16 @@ button:disabled {
 
   display: flex;
   flex-direction: column;
+
   align-items: center;
   justify-content: center;
 
-  gap: 5px;
+  gap: 4px;
 
-  padding: 6px 2px;
+  padding: 5px 2px;
 
   background: transparent;
-  color: #777777;
+  color: #888888;
 
   border: none;
 
@@ -914,7 +1040,14 @@ button:disabled {
 }
 
 .navigation-item svg {
+  width: 24px;
+  height: 24px;
+
   flex-shrink: 0;
+}
+
+.navigation-item span {
+  white-space: nowrap;
 }
 
 /* Активный пункт */
@@ -925,22 +1058,22 @@ button:disabled {
 
 
 /* =====================================================
-   13. АДАПТАЦИЯ ДЛЯ НЕБОЛЬШИХ ТЕЛЕФОНОВ
+   14. МАЛЕНЬКИЕ ЭКРАНЫ
 ===================================================== */
 
 @media (max-width: 380px) {
 
   .dashboard-main {
-    padding-left: 11px;
-    padding-right: 11px;
+    padding-right: 9px;
+    padding-left: 9px;
   }
 
   .wallet-flip-front {
-    padding: 12px;
+    padding: 9px;
   }
 
   .wallet-flip-back {
-    padding: 12px;
+    padding: 9px;
   }
 
   .wallet-assets-grid {
@@ -948,30 +1081,49 @@ button:disabled {
   }
 
   .wallet-asset-card {
-    min-height: 55px;
-    padding: 5px 2px;
+    min-height: 70px;
+    padding: 5px 1px;
+  }
 
-    border-radius: 9px;
+  .crypto-asset-card {
+    min-height: 62px;
   }
 
   .wallet-asset-symbol {
-    font-size: 15px;
+    width: 25px;
+    height: 25px;
   }
 
   .wallet-asset-title {
     font-size: 9px;
   }
 
-  .wallet-heading-title {
-    font-size: 13px;
+  .wallet-asset-subtitle {
+    font-size: 8px;
   }
 
-  .ivforge-member-card {
-    padding: 17px;
+  .wallet-main-icon {
+    width: 42px;
+    height: 42px;
   }
 
   .quick-access-card {
-    padding: 12px;
+    min-height: 55px;
+    padding: 7px;
+  }
+
+  .quick-access-icon svg {
+    width: 25px;
+    height: 25px;
+  }
+
+  .quick-access-title {
+    font-size: 10px;
+  }
+
+  .quick-access-arrow svg {
+    width: 16px;
+    height: 16px;
   }
 
   .navigation-item {
@@ -981,41 +1133,46 @@ button:disabled {
 
 
 /* =====================================================
-   14. АДАПТАЦИЯ ДЛЯ НЕВЫСОКИХ ЭКРАНОВ
+   15. БОЛЕЕ ШИРОКИЕ ЭКРАНЫ
 ===================================================== */
 
-@media (max-height: 650px) {
+@media (min-width: 600px) {
 
-  .welcome-screen {
-    gap: 16px;
-  }
-
-  .welcome-brand {
-    width: min(76vw, 60svh, 900px);
+  .dashboard-main {
+    padding-right: 22px;
+    padding-left: 22px;
   }
 
   .wallet-flip-front {
-    padding-top: 12px;
-    padding-bottom: 12px;
+    padding: 20px;
   }
 
-  .wallet-main-balance {
-    min-height: 88px;
-    margin-top: 10px;
+  .wallet-assets-grid {
+    gap: 10px;
   }
 
-  .wallet-assets-group {
-    margin-top: 11px;
+  .wallet-asset-card {
+    min-height: 92px;
   }
 
-  .ivforge-member-card {
-    min-height: 350px;
+  .crypto-asset-card {
+    min-height: 82px;
   }
+
+  .quick-access-card {
+    min-height: 70px;
+    padding: 12px 17px;
+  }
+
+  .dashboard-bottom-navigation {
+    min-height: 82px;
+  }
+
 }
 
 
 /* =====================================================
-   15. СОКРАЩЁННАЯ АНИМАЦИЯ
+   16. УМЕНЬШЕННАЯ АНИМАЦИЯ
 ===================================================== */
 
 @media (prefers-reduced-motion: reduce) {
