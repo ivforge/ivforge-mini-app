@@ -8,11 +8,14 @@ import {
   getWalletAdminPendingWithdrawals,
   getWalletAdminTables,
   getWalletAdminTable,
+  manageWalletAdminReservation,
   processWalletAdminWithdrawal,
   type WalletAdminAuditEntry,
   type WalletAdminMember,
   type WalletAdminMemberDetail,
   type WalletAdminPendingWithdrawal,
+  type WalletAdminReservation,
+  type WalletAdminReservationType,
   type WalletAdminRole,
   type WalletAdminTableInfo,
   type WalletAdminTableKey,
@@ -121,6 +124,19 @@ const COPY = {
     sbp: "СБП",
     ownerOnly: "Ручное изменение балансов доступно только владельцу IVFORGE.",
     frozenWarning: "Замороженные средства нельзя изменять вручную.",
+    freeze: "Заморозить",
+    release: "Освободить",
+    reservationTitle: "Управление резервом",
+    reservationType: "Тип резерва",
+    withdrawalReserve: "Вывод средств",
+    investmentReserve: "Инвестиция",
+    manualReserve: "Ручной резерв",
+    systemReserve: "Системный резерв",
+    noReservations: "Активных резервов нет.",
+    reserveAmount: "Сумма резерва",
+    reserveReason: "Причина заморозки / освобождения",
+    reserveReasonPlaceholder: "Укажите назначение резерва или причину освобождения",
+    reserveLockedHint: "Системные резервы закрываются только соответствующей операцией. Ручное освобождение недоступно.",
     emptySearch: "Введите запрос для поиска участников.",
   },
   en: {
@@ -193,11 +209,27 @@ const COPY = {
     sbp: "SBP",
     ownerOnly: "Manual balance adjustments are available to the IVFORGE owner only.",
     frozenWarning: "Frozen funds cannot be changed manually.",
+    freeze: "Freeze",
+    release: "Release",
+    reservationTitle: "Reservation management",
+    reservationType: "Reservation type",
+    withdrawalReserve: "Withdrawal",
+    investmentReserve: "Investment",
+    manualReserve: "Manual reserve",
+    systemReserve: "System reserve",
+    noReservations: "No active reservations.",
+    reserveAmount: "Reserved amount",
+    reserveReason: "Freeze / release reason",
+    reserveReasonPlaceholder: "Enter the purpose of the reserve or release reason",
+    reserveLockedHint: "System reservations are closed only by their corresponding workflow. Manual release is unavailable.",
     emptySearch: "Enter a search term to find members.",
   },
 };
 
-function formatNumber(value: string | number, maximumFractionDigits = 8): string {
+function formatNumber(value: string | number | null | undefined, maximumFractionDigits = 8): string {
+  // В некоторых полях журнала значение может отсутствовать.
+  // В таком случае показываем прочерк, а не передаём undefined в NumberFormat.
+  if (value === null || value === undefined || value === "") return "—";
   const number = Number(value);
   if (!Number.isFinite(number)) return String(value);
   return new Intl.NumberFormat("ru-RU", {
@@ -295,6 +327,14 @@ export default function AdminPanel({
   const [adjustmentAsset, setAdjustmentAsset] = useState<WalletAssetCode>("RUB");
   const [adjustmentAmount, setAdjustmentAmount] = useState("");
   const [adjustmentReason, setAdjustmentReason] = useState("");
+  const [reservationOpen, setReservationOpen] = useState(false);
+  const [reservationMode, setReservationMode] = useState<"freeze" | "release">("freeze");
+  const [reservationType, setReservationType] = useState<WalletAdminReservationType>("investment");
+  const [reservationAsset, setReservationAsset] = useState<WalletAssetCode>("RUB");
+  const [reservationAmount, setReservationAmount] = useState("");
+  const [reservationReason, setReservationReason] = useState("");
+  const [reservationId, setReservationId] = useState<string | null>(null);
+  const [reservationTarget, setReservationTarget] = useState<WalletAdminReservation | null>(null);
 
   const isOwner = role === "owner";
   const selectedMemberName = useMemo(
@@ -515,6 +555,77 @@ export default function AdminPanel({
     }
   }
 
+  function openFreezeReservation(assetCode: WalletAssetCode) {
+    setReservationMode("freeze");
+    setReservationType("investment");
+    setReservationAsset(assetCode);
+    setReservationAmount("");
+    setReservationReason("");
+    setReservationId(null);
+    setReservationTarget(null);
+    setErrorMessage("");
+    setSuccessMessage("");
+    setReservationOpen(true);
+  }
+
+  function openReleaseReservation(reservation: WalletAdminReservation) {
+    if (!reservation.is_manual) return;
+    setReservationMode("release");
+    setReservationType(reservation.reservation_type);
+    setReservationAsset(reservation.asset_code);
+    setReservationAmount(reservation.amount);
+    setReservationReason("");
+    setReservationId(reservation.id);
+    setReservationTarget(reservation);
+    setErrorMessage("");
+    setSuccessMessage("");
+    setReservationOpen(true);
+  }
+
+  async function submitReservation() {
+    if (!selectedMember) return;
+    const parsedAmount = reservationAmount.trim().replace(",", ".");
+    if (reservationMode === "freeze" && (!/^\d+(?:\.\d+)?$/.test(parsedAmount) || Number(parsedAmount) <= 0)) {
+      setErrorMessage(language === "ru" ? "Введите корректную сумму больше нуля." : "Enter a valid amount greater than zero.");
+      return;
+    }
+    if (reservationReason.trim().length < 3) {
+      setErrorMessage(language === "ru" ? "Укажите причину операции." : "Enter an operation reason.");
+      return;
+    }
+    if (reservationMode === "release" && (!reservationId || !reservationTarget?.is_manual)) {
+      setErrorMessage(language === "ru" ? "Этот резерв нельзя освободить вручную." : "This reservation cannot be released manually.");
+      return;
+    }
+
+    setBusyId(`reservation-${selectedMember.profile.id}`);
+    setErrorMessage("");
+    try {
+      await manageWalletAdminReservation(sessionToken, {
+        target_profile_id: selectedMember.profile.id,
+        asset_code: reservationAsset,
+        reservation_action: reservationMode,
+        reservation_type: reservationType,
+        ...(reservationMode === "freeze" ? { amount: parsedAmount } : { reservation_id: reservationId ?? undefined }),
+        reason: reservationReason.trim(),
+        idempotency_key: createWalletOperationKey(),
+      });
+      const fresh = await getWalletAdminMember(sessionToken, selectedMember.profile.id);
+      setSelectedMember(fresh);
+      setReservationOpen(false);
+      setReservationAmount("");
+      setReservationReason("");
+      setReservationId(null);
+      setReservationTarget(null);
+      setSuccessMessage(text.operationSuccess);
+      if (section === "audit") await loadAudit();
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : text.error);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   const styles = `
     .iv-admin{color:#eef2ed;width:100%;max-width:760px;margin:0 auto;padding:4px 0 28px;font-family:inherit}
     .iv-admin *{box-sizing:border-box}
@@ -573,6 +684,10 @@ export default function AdminPanel({
     .iv-admin-balancegrid{display:grid;gap:8px;margin-top:12px}
     .iv-admin-balanceitem{border:1px solid #2e3930;background:#0c100d;border-radius:12px;padding:11px}
     .iv-admin-balanceitem strong{font-size:13px}
+    .iv-admin-reservations{display:grid;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid #283229}
+    .iv-admin-reservation{background:#101612;border:1px solid #29382c;border-radius:10px;padding:10px;display:grid;gap:5px}
+    .iv-admin-reservation strong{font-size:11px}
+    .iv-admin-reservation .iv-admin-muted{font-size:10px}
     .iv-admin-auditmeta{font-size:11px;color:#9aa59b;line-height:1.55}
     .iv-admin-db-controls{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
     .iv-admin-db-controls .wide{grid-column:1/-1}
@@ -733,7 +848,33 @@ export default function AdminPanel({
                     <div className="iv-admin-balancebox"><small>{text.frozen}</small><strong>{formatNumber(balance.frozen_balance)}</strong></div>
                     <div className="iv-admin-balancebox"><small>{text.available}</small><strong>{formatNumber(balance.available_balance)}</strong></div>
                   </div>
-                  {isOwner && <button type="button" className="iv-admin-button full" onClick={() => { setAdjustmentAsset(balance.asset_code); setAdjustmentOpen(true); setErrorMessage(""); }}>＋ {text.adjust}</button>}
+                  {isOwner && (
+                    <>
+                      <button type="button" className="iv-admin-button full" onClick={() => { setAdjustmentAsset(balance.asset_code); setAdjustmentOpen(true); setErrorMessage(""); }}>＋ {text.adjust}</button>
+                      <button type="button" className="iv-admin-button full" onClick={() => openFreezeReservation(balance.asset_code)}>＋ {text.freeze}</button>
+                    </>
+                  )}
+                  <div className="iv-admin-reservations">
+                    <div className="iv-admin-muted" style={{ fontWeight: 750 }}>{language === "ru" ? "Активные резервы" : "Active reservations"}</div>
+                    {selectedMember.reservations.filter((reservation) => reservation.asset_code === balance.asset_code).length === 0 ? (
+                      <div className="iv-admin-muted">{text.noReservations}</div>
+                    ) : selectedMember.reservations.filter((reservation) => reservation.asset_code === balance.asset_code).map((reservation) => (
+                      <div className="iv-admin-reservation" key={reservation.id}>
+                        <div className="iv-admin-row">
+                          <strong>{reservation.reservation_type === "investment" ? text.investmentReserve : text.withdrawalReserve}</strong>
+                          <strong>{formatNumber(reservation.amount)} {reservation.asset_code}</strong>
+                        </div>
+                        <div className="iv-admin-muted">{reservation.is_manual ? text.manualReserve : text.systemReserve} · {formatDate(reservation.created_at, language)}</div>
+                        {reservation.reason ? <div className="iv-admin-muted" style={{ marginTop: 4 }}>{reservation.reason}</div> : null}
+                        {isOwner && reservation.is_manual ? (
+                          <button type="button" className="iv-admin-link" style={{ marginTop: 7 }} onClick={() => openReleaseReservation(reservation)}>{text.release}</button>
+                        ) : null}
+                      </div>
+                    ))}
+                    {selectedMember.reservations.some((reservation) => reservation.asset_code === balance.asset_code && !reservation.is_manual) ? (
+                      <div className="iv-admin-muted" style={{ marginTop: 5 }}>{text.reserveLockedHint}</div>
+                    ) : null}
+                  </div>
                 </div>
               ))}
             </div>
@@ -751,6 +892,33 @@ export default function AdminPanel({
           {loading && auditEntries.length === 0 ? <div className="iv-admin-empty">{text.loading}</div> : null}
           {!loading && auditEntries.length === 0 ? <div className="iv-admin-empty">{text.noAudit}</div> : null}
           {auditEntries.map((entry) => {
+            // Отдельно показываем события ручной заморозки и освобождения резервов.
+            if (entry.event_type === "reservation") {
+              const isFreeze = entry.operation === "freeze";
+              const kind = entry.reservation_type === "investment" ? text.investmentReserve : text.withdrawalReserve;
+              return (
+                <article className="iv-admin-card" key={`reservation-${entry.id}`}>
+                  <div className="iv-admin-row">
+                    <span className="iv-admin-ref">{entry.asset_code} · {kind}</span>
+                    <span className="iv-admin-status" style={{ color: isFreeze ? "#f1d27d" : "#b5f34d", borderColor: isFreeze ? "#806d36" : "#405b3a" }}>{isFreeze ? text.freeze : text.release}</span>
+                  </div>
+                  <div className="iv-admin-amount">{isFreeze ? "−" : "+"}{formatNumber(entry.amount)} {entry.asset_code}</div>
+                  <div className="iv-admin-muted">{entry.reason}</div>
+                  <div className="iv-admin-divider" />
+                  <div className="iv-admin-auditmeta">
+                    {text.admin}: {displayName(entry.admin)}<br />
+                    {text.target}: {displayName(entry.target)}<br />
+                    {formatDate(entry.created_at, language)}
+                  </div>
+                  <div className="iv-admin-balance">
+                    <div className="iv-admin-balancebox"><small>{text.total}</small><strong>{formatNumber(entry.after_total_balance ?? "—")}</strong></div>
+                    <div className="iv-admin-balancebox"><small>{text.frozen}</small><strong>{formatNumber(entry.after_frozen_balance ?? "—")}</strong></div>
+                    <div className="iv-admin-balancebox"><small>{text.available}</small><strong>{formatNumber(entry.after_available_balance ?? "—")}</strong></div>
+                  </div>
+                </article>
+              );
+            }
+
             // Заявки на вывод берутся из wallet_transactions,
             // а ручные корректировки — из ivforge_admin_audit_log.
             if (entry.event_type === "withdrawal") {
@@ -951,6 +1119,44 @@ export default function AdminPanel({
             <div className="iv-admin-modalfoot">
               <button type="button" className="iv-admin-button" onClick={() => setDecisionRequest(null)} disabled={!!busyId}>{text.cancel}</button>
               <button type="button" className={`iv-admin-button ${decision === "approve" ? "green" : "red"}`} onClick={() => void submitDecision()} disabled={!!busyId || (decision === "reject" && rejectionReason.trim().length < 3)}>
+                {busyId ? text.loading : text.confirm}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {reservationOpen && selectedMember && (
+        <div className="iv-admin-modalback" role="presentation">
+          <div className="iv-admin-modal" role="dialog" aria-modal="true" aria-labelledby="iv-admin-reservation-title">
+            <h3 id="iv-admin-reservation-title">{reservationMode === "freeze" ? text.freeze : text.release} · {text.reservationTitle}</h3>
+            <p className="iv-admin-muted">{selectedMemberName}</p>
+            <label className="iv-admin-label">{text.asset}</label>
+            <select className="iv-admin-select" value={reservationAsset} onChange={(event) => setReservationAsset(event.target.value as WalletAssetCode)} disabled={reservationMode === "release"}>
+              {ASSETS.map((asset) => <option value={asset.code} key={asset.code}>{asset.code} · {asset.label}</option>)}
+            </select>
+            <label className="iv-admin-label">{text.reservationType}</label>
+            <select className="iv-admin-select" value={reservationType} onChange={(event) => setReservationType(event.target.value as WalletAdminReservationType)} disabled={reservationMode === "release"}>
+              <option value="withdrawal">{text.withdrawalReserve}</option>
+              <option value="investment">{text.investmentReserve}</option>
+            </select>
+            {reservationMode === "freeze" ? (
+              <>
+                <label className="iv-admin-label">{text.reserveAmount}</label>
+                <input className="iv-admin-input" inputMode="decimal" value={reservationAmount} onChange={(event) => setReservationAmount(event.target.value)} placeholder="0.00" />
+              </>
+            ) : (
+              <div className="iv-admin-details">
+                <div className="iv-admin-detailrow"><span>{text.reserveAmount}</span><strong>{formatNumber(reservationTarget?.amount ?? reservationAmount)} {reservationAsset}</strong></div>
+                <div className="iv-admin-detailrow"><span>{language === "ru" ? "Резерв" : "Reservation"}</span><strong>{reservationTarget?.id ?? "—"}</strong></div>
+              </div>
+            )}
+            <label className="iv-admin-label">{text.reserveReason}</label>
+            <textarea className="iv-admin-textarea" value={reservationReason} onChange={(event) => setReservationReason(event.target.value)} placeholder={text.reserveReasonPlaceholder} maxLength={500} />
+            {reservationMode === "release" ? <p className="iv-admin-muted">{text.manualReserve}. {text.reserveLockedHint}</p> : null}
+            <div className="iv-admin-modalfoot">
+              <button type="button" className="iv-admin-button" onClick={() => setReservationOpen(false)} disabled={!!busyId}>{text.cancel}</button>
+              <button type="button" className={`iv-admin-button ${reservationMode === "freeze" ? "green" : "red"}`} onClick={() => void submitReservation()} disabled={!!busyId || reservationReason.trim().length < 3 || (reservationMode === "freeze" && reservationAmount.trim().length === 0)}>
                 {busyId ? text.loading : text.confirm}
               </button>
             </div>
