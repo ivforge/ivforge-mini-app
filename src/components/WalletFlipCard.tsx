@@ -765,18 +765,20 @@ function WalletDetailsPanel({
           white-space: nowrap;
         }
         .wd-active-pill svg { width: 14px; height: 14px; }
+        /* Каждый показатель занимает отдельную строку на всю ширину панели. */
         .wd-metrics {
           display: grid;
-          grid-template-columns: repeat(3, minmax(0, 1fr));
-          gap: 10px;
+          grid-template-columns: minmax(0, 1fr);
+          gap: 9px;
         }
         .wd-metric {
           display: flex;
           align-items: center;
-          gap: 10px;
+          gap: 14px;
+          width: 100%;
           min-width: 0;
-          min-height: 86px;
-          padding: 12px;
+          min-height: 78px;
+          padding: 12px 16px;
           border: 1px solid #292929;
           border-radius: 16px;
           background: linear-gradient(145deg, #171717, #101010);
@@ -1091,25 +1093,26 @@ function WalletDetailsPanel({
           .wd-asset-name small { font-size: 12px; }
           .wd-active-pill { padding: 6px 8px; font-size: 10px; }
           .wd-active-pill svg { width: 12px; height: 12px; }
-          .wd-metrics { gap: 6px; }
+          .wd-metrics { gap: 8px; }
           .wd-metric {
             display: flex;
-            align-items: flex-start;
-            gap: 6px;
-            min-height: 94px;
-            padding: 9px 7px;
-            border-radius: 13px;
+            align-items: center;
+            gap: 12px;
+            min-height: 74px;
+            padding: 11px 13px;
+            border-radius: 14px;
           }
           .wd-metric-icon {
-            width: 24px;
-            height: 24px;
-            flex-basis: 24px;
-            margin: 1px 0 0;
-            border-radius: 7px;
+            width: 38px;
+            height: 38px;
+            flex-basis: 38px;
+            margin: 0;
+            border-radius: 11px;
           }
-          .wd-metric-icon svg { width: 17px; height: 17px; }
-          .wd-metric-label { font-size: 9px; line-height: 1.2; }
-          .wd-metric-value { margin-top: 6px; font-size: 20px; }
+          .wd-metric-icon svg { width: 23px; height: 23px; }
+          .wd-metric-copy { flex: 1 1 auto; }
+          .wd-metric-label { font-size: 12px; line-height: 1.25; }
+          .wd-metric-value { margin-top: 5px; font-size: 22px; }
           .wd-section-heading { margin-top: 16px; font-size: 13px; }
           .wd-actions { gap: 6px; }
           .wd-action {
@@ -1140,10 +1143,11 @@ function WalletDetailsPanel({
         @media (max-width: 360px) {
           .wd-asset-name { font-size: 16px; }
           .wd-active-pill { font-size: 9px; }
-          .wd-metric { gap: 4px; padding: 8px 5px; }
-          .wd-metric-icon { width: 21px; height: 21px; flex-basis: 21px; }
-          .wd-metric-label { font-size: 8px; }
-          .wd-metric-value { font-size: 17px; }
+          .wd-metric { gap: 10px; padding: 10px 11px; }
+          .wd-metric-icon { width: 34px; height: 34px; flex-basis: 34px; }
+          .wd-metric-icon svg { width: 21px; height: 21px; }
+          .wd-metric-label { font-size: 11px; }
+          .wd-metric-value { font-size: 20px; }
           .wd-action { gap: 3px; font-size: 9px; }
           .wd-action.buy { font-size: 8px; }
           .wd-filters { gap: 4px; }
@@ -1172,7 +1176,7 @@ function WalletDetailsPanel({
         </span>
       </div>
 
-      {/* Три показателя всегда расположены в одну линию. */}
+      {/* Три показателя расположены вертикально, каждый на всю ширину панели. */}
       <div className="wd-metrics">
         <div className="wd-metric">
           <span className="wd-metric-icon">
