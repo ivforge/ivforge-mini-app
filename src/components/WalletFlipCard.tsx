@@ -1294,9 +1294,20 @@ function WalletDetailsPanel({
                   <span>{mutedText.topup}</span>
                   <span aria-hidden="true">🔒</span>
                 </button>
-                <button type="button" disabled className="wd-action">
+                <button
+                  type="button"
+                  disabled
+                  className={`wd-action ${isIVF ? "locked" : ""}`}
+                  aria-label={
+                    isIVF
+                      ? (isEnglish ? "IVF withdrawal is not available yet" : "Вывод IVF пока недоступен")
+                      : undefined
+                  }
+                  title={isIVF ? (isEnglish ? "Not available yet" : "Пока недоступно") : undefined}
+                >
                   <WalletActionIcon type="withdraw" />
                   <span>{mutedText.withdraw}</span>
+                  {isIVF && <span aria-hidden="true">🔒</span>}
                 </button>
                 {!isIVF && (
                   <button
