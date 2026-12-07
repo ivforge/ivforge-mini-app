@@ -22,10 +22,17 @@
 */
 
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-// Подключаем двустороннюю карту кошелька
+// Подключаем компоненты личного кабинета.
 import WalletFlipCard from "../components/WalletFlipCard";
+import AdminPanel from "../components/AdminPanel";
+
+// Функция проверки административных прав вызывается сервером.
+import {
+  checkWalletAdminAccess,
+  type WalletAdminRole,
+} from "../walletApi";
 
 
 // ======================================================
@@ -263,12 +270,71 @@ export default function Dashboard({
   sessionToken
 }: DashboardProps) {
 
-  // Активный раздел кабинета
+  // Активный раздел кабинета.
   const [activeTab, setActiveTab] =
     useState<DashboardTab>("home");
 
-  // Тексты выбранного языка
+  // Административная панель открывается внутри раздела «Профиль».
+  const [showAdminPanel, setShowAdminPanel] = useState(false);
+
+  // Роль не берётся из профиля или Telegram-клиента.
+  // Она появляется только после ответа защищённой Edge Function.
+  const [adminRole, setAdminRole] =
+    useState<WalletAdminRole | null>(null);
+
+  const [adminAccessLoading, setAdminAccessLoading] =
+    useState(false);
+
+  // Тексты выбранного языка.
   const text = TEXTS[language];
+
+  // Проверяем право видеть административный пункт только при входе
+  // в профиль. Само API повторно проверяет права при каждом действии.
+  useEffect(() => {
+    if (activeTab !== "profile") {
+      return;
+    }
+
+    let cancelled = false;
+
+    setAdminRole(null);
+
+    if (!sessionToken) {
+      setAdminAccessLoading(false);
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    setAdminAccessLoading(true);
+
+    checkWalletAdminAccess(sessionToken)
+      .then((access) => {
+        if (!cancelled) {
+          setAdminRole(
+            access.is_admin &&
+              (access.role === "owner" || access.role === "admin")
+              ? access.role
+              : null,
+          );
+        }
+      })
+      .catch(() => {
+        // Если проверка не удалась, административный пункт скрыт.
+        if (!cancelled) {
+          setAdminRole(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setAdminAccessLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, sessionToken]);
 
 
   // ====================================================
@@ -278,6 +344,11 @@ export default function Dashboard({
   function navigateTo(tab: DashboardTab) {
 
     setActiveTab(tab);
+
+    // При уходе из профиля закрываем административную панель.
+    if (tab !== "profile") {
+      setShowAdminPanel(false);
+    }
 
     // Возвращаем страницу в начало
     window.scrollTo({
@@ -431,7 +502,29 @@ export default function Dashboard({
 
 
     // -----------------------------------------------
-    // ВРЕМЕННАЯ СТРАНИЦА ПРОФИЛЯ
+    // -----------------------------------------------
+    // АДМИНИСТРАТИВНАЯ ПАНЕЛЬ
+    // Она остаётся внутри вкладки «Профиль» и не добавляет
+    // новую кнопку в нижнюю навигацию.
+    // -----------------------------------------------
+
+    if (showAdminPanel && adminRole && sessionToken) {
+      return (
+        <div className="dashboard-secondary-page">
+          <AdminPanel
+            sessionToken={sessionToken}
+            role={adminRole}
+            language={language}
+            onBack={() => setShowAdminPanel(false)}
+          />
+        </div>
+      );
+    }
+
+    // -----------------------------------------------
+    // ПРОФИЛЬ
+    // Административная кнопка отображается только после
+    // положительного ответа сервера для owner/admin.
     // -----------------------------------------------
 
     return (
@@ -441,13 +534,79 @@ export default function Dashboard({
           {text.profileTab}
         </h1>
 
+        {adminRole && sessionToken && (
+          <button
+            type="button"
+            onClick={() => setShowAdminPanel(true)}
+            aria-label={language === "ru" ? "Открыть администрирование" : "Open administration"}
+            style={{
+              width: "100%",
+              display: "flex",
+              alignItems: "center",
+              gap: "14px",
+              padding: "16px",
+              marginBottom: "14px",
+              textAlign: "left",
+              color: "#EEF2ED",
+              background: "#111512",
+              border: "1px solid #394439",
+              borderRadius: "16px",
+              cursor: "pointer",
+            }}
+          >
+            <span
+              aria-hidden="true"
+              style={{
+                width: "44px",
+                height: "44px",
+                flex: "0 0 44px",
+                display: "grid",
+                placeItems: "center",
+                color: "#B5F34D",
+                background: "#19231A",
+                border: "1px solid #344B31",
+                borderRadius: "12px",
+              }}
+            >
+              <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 3 19 6v5c0 4.7-2.8 8-7 10-4.2-2-7-5.3-7-10V6l7-3Z" />
+                <path d="m9 12 2 2 4-4" />
+              </svg>
+            </span>
+
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <strong style={{ display: "block", fontSize: "14px", fontWeight: 750 }}>
+                {language === "ru" ? "Администрирование" : "Administration"}
+              </strong>
+              <span style={{ display: "block", marginTop: "5px", color: "#98A399", fontSize: "12px" }}>
+                {language === "ru" ? "Управление экосистемой IVFORGE" : "IVFORGE ecosystem management"}
+              </span>
+            </span>
+
+            <span
+              style={{
+                color: "#B5F34D",
+                border: "1px solid #536A3E",
+                background: "#18231A",
+                borderRadius: "999px",
+                padding: "6px 9px",
+                fontSize: "10px",
+                fontWeight: 800,
+                letterSpacing: ".06em",
+              }}
+            >
+              {adminRole.toUpperCase()}
+            </span>
+          </button>
+        )}
+
         <div className="dashboard-placeholder">
-
           <NavigationIcon type="profile" />
-
           <p>{text.comingSoon}</p>
-
         </div>
+
+        {/* При проверке доступа кнопка не показывается даже временно. */}
+        {adminAccessLoading && null}
 
       </div>
     );
