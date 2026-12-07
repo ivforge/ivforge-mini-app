@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   adjustWalletAdminBalance,
   createWalletOperationKey,
@@ -6,12 +6,17 @@ import {
   getWalletAdminMember,
   getWalletAdminMembers,
   getWalletAdminPendingWithdrawals,
+  getWalletAdminTables,
+  getWalletAdminTable,
   processWalletAdminWithdrawal,
   type WalletAdminAuditEntry,
   type WalletAdminMember,
   type WalletAdminMemberDetail,
   type WalletAdminPendingWithdrawal,
   type WalletAdminRole,
+  type WalletAdminTableInfo,
+  type WalletAdminTableKey,
+  type WalletAdminTableColumn,
   type WalletAssetCode,
 } from "../walletApi";
 
@@ -22,7 +27,7 @@ import {
 // ============================================================
 
 type Language = "ru" | "en";
-type AdminSection = "requests" | "members" | "audit";
+type AdminSection = "requests" | "members" | "audit" | "database";
 type AdjustmentOperation = "credit" | "debit";
 
 interface AdminPanelProps {
@@ -53,6 +58,19 @@ const COPY = {
     requests: "Заявки",
     members: "Участники",
     audit: "Журнал",
+    database: "База данных",
+    databaseTitle: "Таблицы базы данных",
+    databaseSearch: "Поиск по записям",
+    databaseSelect: "Выберите таблицу",
+    databaseNoRows: "Записей не найдено",
+    databaseRecords: "Всего записей",
+    databaseAuto: "Автообновление каждые 10 секунд",
+    databaseUpdated: "Обновлено",
+    databaseSort: "Сортировать по",
+    databaseAscending: "По возрастанию",
+    databaseDescending: "По убыванию",
+    databaseHidden: "Скрытые системные поля",
+    databaseReadOnly: "Просмотр без прямого редактирования. Финансовые и системные изменения выполняются через защищённые операции.",
     pending: "Ожидают решения",
     noRequests: "Ожидающих заявок нет",
     refresh: "Обновить",
@@ -112,6 +130,19 @@ const COPY = {
     requests: "Requests",
     members: "Members",
     audit: "Audit log",
+    database: "Database",
+    databaseTitle: "Database tables",
+    databaseSearch: "Search records",
+    databaseSelect: "Choose a table",
+    databaseNoRows: "No records found",
+    databaseRecords: "Total records",
+    databaseAuto: "Auto-refresh every 10 seconds",
+    databaseUpdated: "Updated",
+    databaseSort: "Sort by",
+    databaseAscending: "Ascending",
+    databaseDescending: "Descending",
+    databaseHidden: "Hidden system fields",
+    databaseReadOnly: "Read-only view. Financial and system changes are performed through protected operations.",
     pending: "Awaiting decision",
     noRequests: "No pending requests",
     refresh: "Refresh",
@@ -208,6 +239,15 @@ function formatDate(value: string, language: Language): string {
   }).format(date);
 }
 
+function formatDatabaseValue(value: unknown): string {
+  if (value === null || value === undefined || value === "") return "—";
+  if (typeof value === "boolean") return value ? "Да / Yes" : "Нет / No";
+  if (typeof value === "object") {
+    try { return JSON.stringify(value); } catch { return "[object]"; }
+  }
+  return String(value);
+}
+
 export default function AdminPanel({
   sessionToken,
   role,
@@ -220,6 +260,23 @@ export default function AdminPanel({
   const [requests, setRequests] = useState<WalletAdminPendingWithdrawal[]>([]);
   const [members, setMembers] = useState<WalletAdminMember[]>([]);
   const [auditEntries, setAuditEntries] = useState<WalletAdminAuditEntry[]>([]);
+
+  // Универсальный просмотр таблиц public через защищённую Edge Function.
+  const [databaseTables, setDatabaseTables] = useState<WalletAdminTableInfo[]>([]);
+  const [databaseTableKey, setDatabaseTableKey] = useState<WalletAdminTableKey | "">("");
+  const [databaseColumns, setDatabaseColumns] = useState<WalletAdminTableColumn[]>([]);
+  const [databaseHiddenColumns, setDatabaseHiddenColumns] = useState<Array<{ name: string; reason: string }>>([]);
+  const [databaseRows, setDatabaseRows] = useState<Array<Record<string, unknown>>>([]);
+  const [databasePage, setDatabasePage] = useState(1);
+  const [databasePageCount, setDatabasePageCount] = useState(1);
+  const [databaseTotal, setDatabaseTotal] = useState(0);
+  const [databaseSearch, setDatabaseSearch] = useState("");
+  const [appliedDatabaseSearch, setAppliedDatabaseSearch] = useState("");
+  const [databaseSortColumn, setDatabaseSortColumn] = useState("");
+  const [databaseSortDirection, setDatabaseSortDirection] = useState<"asc" | "desc">("desc");
+  const [databaseFetchedAt, setDatabaseFetchedAt] = useState<string | null>(null);
+  const autoRefreshInFlight = useRef(false);
+
   const [memberPage, setMemberPage] = useState(1);
   const [memberPageCount, setMemberPageCount] = useState(0);
   const [memberSearch, setMemberSearch] = useState("");
@@ -245,22 +302,20 @@ export default function AdminPanel({
     [selectedMember],
   );
 
-  async function loadRequests() {
-    setLoading(true);
-    setErrorMessage("");
+  async function loadRequests(silent = false) {
+    if (!silent) { setLoading(true); setErrorMessage(""); }
     try {
       const result = await getWalletAdminPendingWithdrawals(sessionToken, 100);
       setRequests(result.requests);
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : text.error);
+      if (!silent) setErrorMessage(error instanceof Error ? error.message : text.error);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }
 
-  async function loadMembers(page = memberPage, search = appliedSearch) {
-    setLoading(true);
-    setErrorMessage("");
+  async function loadMembers(page = memberPage, search = appliedSearch, silent = false) {
+    if (!silent) { setLoading(true); setErrorMessage(""); }
     try {
       const result = await getWalletAdminMembers(sessionToken, {
         page,
@@ -271,36 +326,107 @@ export default function AdminPanel({
       setMemberPage(result.pagination.page);
       setMemberPageCount(Math.max(1, Math.ceil(result.pagination.total / result.pagination.page_size)));
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : text.error);
+      if (!silent) setErrorMessage(error instanceof Error ? error.message : text.error);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }
 
-  async function loadAudit() {
-    setLoading(true);
-    setErrorMessage("");
+  async function loadAudit(silent = false) {
+    if (!silent) { setLoading(true); setErrorMessage(""); }
     try {
       const result = await getWalletAdminAuditLog(sessionToken, 50);
       setAuditEntries(result.entries);
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : text.error);
+      if (!silent) setErrorMessage(error instanceof Error ? error.message : text.error);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }
 
-  async function refreshCurrentSection() {
-    if (section === "requests") await loadRequests();
-    if (section === "members") await loadMembers();
-    if (section === "audit") await loadAudit();
+  async function loadDatabase(silent = false) {
+    if (!silent) {
+      setLoading(true);
+      setErrorMessage("");
+    }
+
+    try {
+      // Каталог загружается один раз за время жизни панели.
+      let tables = databaseTables;
+      if (tables.length === 0) {
+        const catalog = await getWalletAdminTables(sessionToken);
+        tables = catalog.tables;
+        setDatabaseTables(tables);
+      }
+
+      const activeTable = databaseTableKey || tables[0]?.key;
+      if (!activeTable) {
+        setDatabaseRows([]);
+        setDatabaseColumns([]);
+        setDatabaseTotal(0);
+        return;
+      }
+      if (!databaseTableKey) setDatabaseTableKey(activeTable);
+
+      const result = await getWalletAdminTable(sessionToken, {
+        table: activeTable,
+        page: databasePage,
+        pageSize: 25,
+        search: appliedDatabaseSearch,
+        sortBy: databaseSortColumn || undefined,
+        sortDirection: databaseSortColumn ? databaseSortDirection : undefined,
+      });
+
+      setDatabaseRows(result.rows);
+      setDatabaseColumns(result.columns);
+      setDatabaseHiddenColumns(result.hidden_columns);
+      setDatabaseTotal(result.pagination.total);
+      setDatabasePage(result.pagination.page);
+      setDatabasePageCount(Math.max(1, Math.ceil(result.pagination.total / result.pagination.page_size)));
+      setDatabaseSortColumn(result.sort.column);
+      setDatabaseSortDirection(result.sort.direction);
+      setDatabaseFetchedAt(result.fetched_at);
+    } catch (error) {
+      if (!silent) setErrorMessage(error instanceof Error ? error.message : text.error);
+    } finally {
+      if (!silent) setLoading(false);
+    }
+  }
+
+  async function refreshCurrentSection(silent = false) {
+    if (silent && autoRefreshInFlight.current) return;
+    if (silent) autoRefreshInFlight.current = true;
+    try {
+      if (section === "requests") await loadRequests(silent);
+      if (section === "members") {
+        if (selectedMember) {
+          try {
+            const fresh = await getWalletAdminMember(sessionToken, selectedMember.profile.id);
+            setSelectedMember(fresh);
+          } catch {
+            // При временной сетевой ошибке оставляем уже показанную карточку.
+          }
+        } else {
+          await loadMembers(memberPage, appliedSearch, silent);
+        }
+      }
+      if (section === "audit") await loadAudit(silent);
+      if (section === "database") await loadDatabase(silent);
+    } finally {
+      if (silent) autoRefreshInFlight.current = false;
+    }
   }
 
   useEffect(() => {
     void refreshCurrentSection();
-    // Запрос выполняется при переключении раздела и изменении страницы.
+    // Активный раздел автоматически синхронизируется с сервером каждые 10 секунд.
+    const timer = window.setInterval(() => {
+      void refreshCurrentSection(true);
+    }, 10000);
+    return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [section, memberPage, appliedSearch, sessionToken]);
+  }, [section, memberPage, appliedSearch, sessionToken, selectedMember?.profile.id,
+      databaseTableKey, databasePage, appliedDatabaseSearch, databaseSortColumn, databaseSortDirection]);
 
   async function openMember(profileId: string) {
     setLoading(true);
@@ -398,7 +524,7 @@ export default function AdminPanel({
     .iv-admin-role{border:1px solid #536a3e;background:#18231a;color:#b5f34d;border-radius:999px;padding:7px 10px;font-size:10px;font-weight:800;letter-spacing:.08em;white-space:nowrap}
     .iv-admin-back,.iv-admin-refresh,.iv-admin-tab,.iv-admin-button,.iv-admin-pagebtn{border:1px solid #333c34;background:#151916;color:#e8eee8;border-radius:12px;padding:10px 12px;font-weight:650;font-size:13px;cursor:pointer}
     .iv-admin-back{margin-bottom:14px}
-    .iv-admin-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:16px}
+    .iv-admin-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-bottom:16px}
     .iv-admin-tab{padding:12px 6px;font-size:12px;color:#aab4aa}
     .iv-admin-tab.active{border-color:#a6e94a;color:#c5f76c;background:#182119;box-shadow:inset 0 0 0 1px rgba(181,243,77,.12)}
     .iv-admin-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
@@ -448,6 +574,21 @@ export default function AdminPanel({
     .iv-admin-balanceitem{border:1px solid #2e3930;background:#0c100d;border-radius:12px;padding:11px}
     .iv-admin-balanceitem strong{font-size:13px}
     .iv-admin-auditmeta{font-size:11px;color:#9aa59b;line-height:1.55}
+    .iv-admin-db-controls{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+    .iv-admin-db-controls .wide{grid-column:1/-1}
+    .iv-admin-db-info{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 12px}
+    .iv-admin-db-row{background:#101511;border:1px solid #303a31;border-radius:14px;padding:12px;margin-bottom:9px}
+    .iv-admin-db-rowhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:9px}
+    .iv-admin-db-index{font-size:10px;color:#b5f34d;font-weight:800;letter-spacing:.06em}
+    .iv-admin-db-grid{display:grid;grid-template-columns:1fr;gap:7px}
+    .iv-admin-db-cell{display:grid;grid-template-columns:minmax(105px,38%) minmax(0,1fr);gap:10px;padding:7px 8px;border-radius:8px;background:#0b100c;border:1px solid #252f27}
+    .iv-admin-db-cell span{font-size:10px;color:#8f9b90;overflow-wrap:anywhere}
+    .iv-admin-db-cell strong{font-size:11px;font-weight:600;color:#e8eee8;text-align:right;overflow-wrap:anywhere;word-break:break-word}
+    .iv-admin-db-hidden{margin:12px 0;padding:11px;border:1px solid #3b443b;background:#141914;border-radius:11px}
+    .iv-admin-db-hidden strong{display:block;font-size:11px;margin-bottom:5px;color:#c7d0c7}
+    .iv-admin-db-hidden p{font-size:10px;color:#929e93;margin:4px 0;overflow-wrap:anywhere}
+    .iv-admin-db-note{font-size:10px;color:#a6b1a6;line-height:1.5;margin:8px 0 12px}
+    @media(max-width:520px){.iv-admin-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.iv-admin-db-controls{grid-template-columns:1fr}.iv-admin-db-controls .wide{grid-column:auto}}
     @media(max-width:420px){.iv-admin-balance{grid-template-columns:1fr}.iv-admin-balancebox{display:flex;align-items:center;justify-content:space-between;gap:8px}.iv-admin-balancebox small{margin:0}.iv-admin-search{flex-direction:column}.iv-admin-search .iv-admin-button{width:100%}.iv-admin-title{font-size:17px}}
   `;
 
@@ -476,6 +617,9 @@ export default function AdminPanel({
         </button>
         <button type="button" className={`iv-admin-tab ${section === "audit" ? "active" : ""}`} onClick={() => { setSection("audit"); setSelectedMember(null); setErrorMessage(""); }}>
           {text.audit}
+        </button>
+        <button type="button" className={`iv-admin-tab ${section === "database" ? "active" : ""}`} onClick={() => { setSection("database"); setSelectedMember(null); setErrorMessage(""); }}>
+          {text.database}
         </button>
       </div>
 
@@ -606,29 +750,190 @@ export default function AdminPanel({
           </div>
           {loading && auditEntries.length === 0 ? <div className="iv-admin-empty">{text.loading}</div> : null}
           {!loading && auditEntries.length === 0 ? <div className="iv-admin-empty">{text.noAudit}</div> : null}
-          {auditEntries.map((entry) => (
-            <article className="iv-admin-card" key={entry.id}>
-              <div className="iv-admin-row">
-                <span className="iv-admin-ref">{entry.asset_code}</span>
-                <span className={`iv-admin-status`} style={{ color: entry.operation === "credit" ? "#b5f34d" : "#efa0a0", borderColor: entry.operation === "credit" ? "#405b3a" : "#704343" }}>
-                  {entry.operation === "credit" ? text.credit : text.debit}
-                </span>
-              </div>
-              <div className="iv-admin-amount">{entry.operation === "credit" ? "+" : "−"}{formatNumber(entry.amount)} {entry.asset_code}</div>
-              <div className="iv-admin-muted">{entry.reason}</div>
-              <div className="iv-admin-divider" />
-              <div className="iv-admin-auditmeta">
-                {text.admin}: {displayName(entry.admin)}<br />
-                {text.target}: {displayName(entry.target)}<br />
-                {formatDate(entry.created_at, language)}
-              </div>
-              <div className="iv-admin-balance">
-                <div className="iv-admin-balancebox"><small>{text.before}</small><strong>{formatNumber(entry.before_total_balance)}</strong></div>
-                <div className="iv-admin-balancebox"><small>{text.after}</small><strong>{formatNumber(entry.after_total_balance)}</strong></div>
-                <div className="iv-admin-balancebox"><small>{text.available}</small><strong>{formatNumber(entry.after_available_balance)}</strong></div>
-              </div>
-            </article>
-          ))}
+          {auditEntries.map((entry) => {
+            // Заявки на вывод берутся из wallet_transactions,
+            // а ручные корректировки — из ivforge_admin_audit_log.
+            if (entry.event_type === "withdrawal") {
+              const statusColor = entry.status === "completed"
+                ? "#b5f34d"
+                : entry.status === "rejected"
+                  ? "#efa0a0"
+                  : entry.status === "pending"
+                    ? "#f1d27d"
+                    : "#aab4aa";
+              const statusBorder = entry.status === "completed"
+                ? "#405b3a"
+                : entry.status === "rejected"
+                  ? "#704343"
+                  : entry.status === "pending"
+                    ? "#806d36"
+                    : "#465047";
+
+              return (
+                <article className="iv-admin-card" key={`withdrawal-${entry.id}`}>
+                  <div className="iv-admin-row">
+                    <span className="iv-admin-ref">{entry.reference_code ?? entry.id}</span>
+                    <span className="iv-admin-status" style={{ color: statusColor, borderColor: statusBorder }}>
+                      {entry.status ? statusLabel(entry.status, text) : (language === "ru" ? "Неизвестный статус" : "Unknown status")}
+                    </span>
+                  </div>
+                  <div className="iv-admin-amount">−{formatNumber(entry.amount, 2)} ₽</div>
+                  <div className="iv-admin-muted">
+                    {language === "ru" ? "Вывод RUB" : "RUB withdrawal"} · {methodLabel(entry.method ?? "", text)}
+                  </div>
+                  <div className="iv-admin-divider" />
+                  <div className="iv-admin-auditmeta">
+                    {text.target}: {displayName(entry.target)}<br />
+                    {text.admin}: {entry.admin ? displayName(entry.admin) : (language === "ru" ? "Ожидает решения" : "Awaiting decision")}<br />
+                    {language === "ru" ? "Создана" : "Created"}: {formatDate(entry.created_at, language)}
+                    {entry.processed_at ? <><br />{language === "ru" ? "Обработана" : "Processed"}: {formatDate(entry.processed_at, language)}</> : null}
+                  </div>
+                  {entry.status === "rejected" && entry.reason ? (
+                    <div className="iv-admin-details">
+                      <div className="iv-admin-muted">{language === "ru" ? "Причина отклонения" : "Rejection reason"}</div>
+                      <strong style={{ fontSize: 12, overflowWrap: "anywhere" }}>{entry.reason}</strong>
+                    </div>
+                  ) : null}
+                </article>
+              );
+            }
+
+            const isCredit = entry.operation === "credit";
+            return (
+              <article className="iv-admin-card" key={`adjustment-${entry.id}`}>
+                <div className="iv-admin-row">
+                  <span className="iv-admin-ref">{entry.asset_code}</span>
+                  <span className="iv-admin-status" style={{ color: isCredit ? "#b5f34d" : "#efa0a0", borderColor: isCredit ? "#405b3a" : "#704343" }}>
+                    {isCredit ? text.credit : text.debit}
+                  </span>
+                </div>
+                <div className="iv-admin-amount">{isCredit ? "+" : "−"}{formatNumber(entry.amount)} {entry.asset_code}</div>
+                <div className="iv-admin-muted">{entry.reason}</div>
+                <div className="iv-admin-divider" />
+                <div className="iv-admin-auditmeta">
+                  {text.admin}: {displayName(entry.admin)}<br />
+                  {text.target}: {displayName(entry.target)}<br />
+                  {formatDate(entry.created_at, language)}
+                </div>
+                <div className="iv-admin-balance">
+                  <div className="iv-admin-balancebox"><small>{text.before}</small><strong>{formatNumber(entry.before_total_balance ?? "—")}</strong></div>
+                  <div className="iv-admin-balancebox"><small>{text.after}</small><strong>{formatNumber(entry.after_total_balance ?? "—")}</strong></div>
+                  <div className="iv-admin-balancebox"><small>{text.available}</small><strong>{formatNumber(entry.after_available_balance ?? "—")}</strong></div>
+                </div>
+              </article>
+            );
+          })}
+        </>
+      )}
+
+      {section === "database" && (
+        <>
+          <div className="iv-admin-toolbar">
+            <h2 className="iv-admin-section-title">{text.databaseTitle}</h2>
+            <button type="button" className="iv-admin-refresh" onClick={() => void loadDatabase()} disabled={loading}>{text.refresh}</button>
+          </div>
+
+          <div className="iv-admin-db-controls">
+            <select
+              className="iv-admin-select wide"
+              value={databaseTableKey}
+              onChange={(event) => {
+                setDatabaseTableKey(event.target.value as WalletAdminTableKey);
+                setDatabasePage(1);
+                setDatabaseSearch("");
+                setAppliedDatabaseSearch("");
+                setDatabaseSortColumn("");
+                setDatabaseSortDirection("desc");
+              }}
+              aria-label={text.databaseSelect}
+            >
+              {databaseTables.map((table) => (
+                <option key={table.key} value={table.key}>{table.label} · {table.key}</option>
+              ))}
+            </select>
+
+            <form className="iv-admin-search wide" onSubmit={(event) => {
+              event.preventDefault();
+              setDatabasePage(1);
+              setAppliedDatabaseSearch(databaseSearch.trim());
+            }}>
+              <input
+                className="iv-admin-input"
+                value={databaseSearch}
+                onChange={(event) => setDatabaseSearch(event.target.value)}
+                placeholder={text.databaseSearch}
+                maxLength={80}
+              />
+              <button type="submit" className="iv-admin-button green">{text.search}</button>
+            </form>
+
+            <select
+              className="iv-admin-select"
+              value={databaseSortColumn}
+              onChange={(event) => { setDatabaseSortColumn(event.target.value); setDatabasePage(1); }}
+              aria-label={text.databaseSort}
+            >
+              <option value="">{text.databaseSort}</option>
+              {databaseColumns.map((column) => (
+                <option key={column.name} value={column.name}>{column.label}</option>
+              ))}
+            </select>
+            <select
+              className="iv-admin-select"
+              value={databaseSortDirection}
+              onChange={(event) => { setDatabaseSortDirection(event.target.value as "asc" | "desc"); setDatabasePage(1); }}
+              aria-label={text.databaseAscending}
+            >
+              <option value="asc">{text.databaseAscending}</option>
+              <option value="desc">{text.databaseDescending}</option>
+            </select>
+          </div>
+
+          <div className="iv-admin-db-info">
+            <span className="iv-admin-count">{text.databaseRecords}: {databaseTotal.toLocaleString(language === "ru" ? "ru-RU" : "en-GB")}</span>
+            <span className="iv-admin-muted">{text.databaseAuto}</span>
+            {databaseFetchedAt ? <span className="iv-admin-muted">{text.databaseUpdated}: {formatDate(databaseFetchedAt, language)}</span> : null}
+          </div>
+
+          <p className="iv-admin-db-note">{text.databaseReadOnly}</p>
+
+          {databaseHiddenColumns.length > 0 && (
+            <div className="iv-admin-db-hidden">
+              <strong>{text.databaseHidden}</strong>
+              {databaseHiddenColumns.map((column) => (
+                <p key={column.name}><b>{column.name}</b> — {column.reason}</p>
+              ))}
+            </div>
+          )}
+
+          {loading && databaseRows.length === 0 ? <div className="iv-admin-empty">{text.loading}</div> : null}
+          {!loading && databaseRows.length === 0 ? <div className="iv-admin-empty">{text.databaseNoRows}</div> : null}
+
+          {databaseRows.map((row, index) => {
+            const keyValue = row.id ?? row.profile_id ?? `${databaseTableKey}-${index}`;
+            return (
+              <article className="iv-admin-db-row" key={String(keyValue)}>
+                <div className="iv-admin-db-rowhead">
+                  <span className="iv-admin-db-index">{databaseTableKey} · #{(databasePage - 1) * 25 + index + 1}</span>
+                  <span className="iv-admin-muted">{String(keyValue)}</span>
+                </div>
+                <div className="iv-admin-db-grid">
+                  {databaseColumns.map((column) => (
+                    <div className="iv-admin-db-cell" key={column.name}>
+                      <span>{column.label}<br /><small>{column.name}</small></span>
+                      <strong>{formatDatabaseValue(row[column.name])}</strong>
+                    </div>
+                  ))}
+                </div>
+              </article>
+            );
+          })}
+
+          <div className="iv-admin-pages">
+            <button className="iv-admin-pagebtn" type="button" disabled={databasePage <= 1 || loading} onClick={() => setDatabasePage((page) => Math.max(1, page - 1))}>{text.previous}</button>
+            <span className="iv-admin-muted">{text.page} {databasePage} / {databasePageCount}</span>
+            <button className="iv-admin-pagebtn" type="button" disabled={databasePage >= databasePageCount || loading} onClick={() => setDatabasePage((page) => Math.min(databasePageCount, page + 1))}>{text.next}</button>
+          </div>
         </>
       )}
 
