@@ -1,127 +1,96 @@
+import { useEffect, useState } from "react";
+import {
+  getWalletAsset,
+  getWalletBalances,
+  getWalletHistory,
+  type WalletAssetCode,
+  type WalletBalance,
+  type WalletHistoryCursor,
+  type WalletTransaction,
+} from "../walletApi";
 
-
-          {/* ==========================================
-              ОБРАТНАЯ СТОРОНА — КАРТА УЧАСТНИКА
-          ========================================== */}
-
-          <div
-            className="wallet-flip-face wallet-flip-back"
-            aria-hidden={!isFlipped}
-          >
-
-            <div className="ivforge-member-card">
-
-              {/* Логотип и название карты */}
-              <div className="member-card-header">
-
-                <div className="member-card-brand">
-                  <span>IV</span><strong>FORGE</strong>
-                </div>
-
-                <div className="member-card-type">
-                  DIGITAL MEMBER CARD
-                </div>
-
-              </div>
-
-
-              {/* Чип карты */}
-              <div className="member-card-chip">
-                <CardChip />
-              </div>
-
-
-              {/* Данные владельца */}
-              <div className="member-card-details">
-
-                <div className="member-card-name">
-                  {fullName || "IVFORGE MEMBER"}
-                </div>
-
-                <div className="member-card-username">
-                  {username}
-                </div>
-
-              </div>
-
-
-              {/* Номер и статус */}
-              <div className="member-card-footer">
-
-                <div className="member-card-number-block">
-
-                  <div className="member-card-number-label">
-                    {language === "ru"
-                      ? "НОМЕР УЧАСТНИКА"
-                      : "MEMBER NUMBER"}
-                  </div>
-
-                  <div className="member-card-number">
-                    {memberNumber}
-                  </div>
-
-                </div>
-
-                <div className="member-card-divider" />
-
-                <div className="member-card-status">
-
-                  <div className="member-card-status-label">
-                    {language === "ru"
-                      ? "СТАТУС"
-                      : "STATUS"}
-                  </div>
-
-                  <div className="member-card-status-value">
-
-                    <span className="member-card-crown">
-                      ♛
-                    </span>
-
-                    {language === "ru"
-                      ? "Участник экосистемы"
-                      : "Ecosystem Member"}
-
-                  </div>
-
-                </div>
-
-              </div>
-
-
-              {/* Возврат к кошельку */}
-              <button
-                type="button"
-                className="wallet-eye-button member-card-return"
-                onClick={toggleCard}
-                aria-label={
-                  language === "ru"
-                    ? "Вернуться к кошельку"
-                    : "Return to wallet"
-                }
-                tabIndex={isFlipped ? 0 : -1}
-              >
-                <EyeIcon hidden />
-              </button>
-
-            </div>
-
-          </div>
-
-        </div>
-
-      </div>
-
-      {/* Подробная панель включается только в разделе «Кошелёк». */}
-      {showDetails && !isFlipped && (
-        <WalletDetailsPanel
-          key={selectedAsset.id}
-          sessionToken={sessionToken}
-          assetCode={selectedAsset.id as WalletAssetCode}
-          language={language}
-        />
-      )}
-
-    </section>
-  );
+export interface WalletCardUser {
+  first_name: string;
+  last_name: string | null;
+  username: string | null;
+  member_number: string;
 }
+
+interface Asset {
+  id: string;
+  title: string;
+  titleEn?: string;
+  subtitle?: string;
+  subtitleEn?: string;
+}
+
+
+// ======================================================
+// 1. ОСНОВНЫЕ БАЛАНСЫ — RU / EN
+// ======================================================
+
+const MAIN_ASSETS: Asset[] = [
+  {
+    id: "IVF",
+    title: "IVF",
+    subtitle: "Мемкоин",
+    subtitleEn: "Memecoin"
+  },
+  {
+    id: "RUB",
+    title: "RUB",
+    subtitle: "Рубли",
+    subtitleEn: "Rubles"
+  },
+  {
+    id: "USD",
+    title: "USD",
+    subtitle: "Доллары",
+    subtitleEn: "Dollars"
+  },
+  {
+    id: "EUR",
+    title: "EUR",
+    subtitle: "Евро",
+    subtitleEn: "Euro"
+  },
+  {
+    id: "BONUS",
+    title: "БОНУСЫ",
+    titleEn: "BONUSES",
+    subtitle: "Бонусы",
+    subtitleEn: "Bonuses"
+  }
+];
+
+
+// ======================================================
+// 2. КРИПТОВАЛЮТЫ
+// ======================================================
+
+const CRYPTO_ASSETS: Asset[] = [
+  { id: "USDT", title: "USDT" },
+  { id: "GRAMM", title: "GRAMM" },
+  { id: "BTC", title: "BTC" },
+  { id: "SOL", title: "SOL" },
+  { id: "ETH", title: "ETH" }
+];
+
+
+// ======================================================
+// 3. ИКОНКИ АКТИВОВ
+// ======================================================
+
+function AssetIcon({
+  id,
+  size = 27
+}: {
+  id: string;
+  size?: number;
+}) {
+
+  const common = {
+    width: size,
+    height: size,
+    viewBox: "0 0 40 40",
+    xmlns: "http://www.w3.org/2000/svg",
