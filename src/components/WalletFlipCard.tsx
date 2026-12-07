@@ -1795,13 +1795,27 @@ function WalletDetailsPanel({
 
             {isBonus ? (
               <>
-                <button type="button" disabled className="wd-action">
+                <button
+                  type="button"
+                  disabled
+                  className="wd-action locked"
+                  aria-label={isEnglish ? "Bonus spending is locked" : "Использование бонусов заморожено"}
+                  title={isEnglish ? "Temporarily unavailable" : "Временно недоступно"}
+                >
                   <WalletActionIcon type="spend" />
                   <span>{mutedText.spend}</span>
+                  <span aria-hidden="true">🔒</span>
                 </button>
-                <button type="button" disabled className="wd-action">
+                <button
+                  type="button"
+                  disabled
+                  className="wd-action locked"
+                  aria-label={isEnglish ? "Bonus exchange is locked" : "Обмен бонусов заморожен"}
+                  title={isEnglish ? "Temporarily unavailable" : "Временно недоступно"}
+                >
                   <WalletActionIcon type="exchange" />
                   <span>{mutedText.exchange}</span>
+                  <span aria-hidden="true">🔒</span>
                 </button>
               </>
             ) : (
@@ -1820,7 +1834,7 @@ function WalletDetailsPanel({
                 <button
                   type="button"
                   disabled={assetCode !== "RUB" || assetLoading}
-                  className={`wd-action ${isIVF ? "locked" : ""} ${assetCode === "RUB" ? "wd-action-rub" : ""}`}
+                  className={`wd-action ${isIVF || assetCode === "USD" || assetCode === "EUR" ? "locked" : ""} ${assetCode === "RUB" ? "wd-action-rub" : ""}`}
                   aria-label={
                     assetCode === "RUB"
                       ? (isEnglish ? "Open RUB withdrawal form" : "Открыть форму вывода RUB")
@@ -1838,7 +1852,7 @@ function WalletDetailsPanel({
                 >
                   <WalletActionIcon type="withdraw" />
                   <span>{mutedText.withdraw}</span>
-                  {isIVF && <span aria-hidden="true">🔒</span>}
+                  {(isIVF || assetCode === "USD" || assetCode === "EUR") && <span aria-hidden="true">🔒</span>}
                 </button>
                 {!isIVF && (
                   <button
