@@ -471,9 +471,9 @@ export default function WalletFlipCard({
                 />
               </div>
 
-              <div className="wallet-balance-value">
-                0 {selectedAsset.displayUnit}
-              </div>
+             <div className="wallet-balance-value">
+  0
+</div>
 
             </div>
 
