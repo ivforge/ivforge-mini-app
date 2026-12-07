@@ -335,17 +335,21 @@ export interface WalletAdminRequester {
   member_number: number | string | null;
 }
 
+export type WalletAdminWithdrawalAsset = "RUB" | "USDT" | "GRAMM" | "BTC" | "SOL" | "ETH";
+export type WalletAdminCryptoNetwork = "TRC20" | "TON" | "BITCOIN" | "SOLANA" | "ETHEREUM";
+
 export interface WalletAdminPendingWithdrawal {
   id: string;
   reference_code: string | null;
-  asset_code: "RUB";
+  asset_code: WalletAdminWithdrawalAsset;
   amount: string | number;
   fee: string | number;
   status: "pending";
   title: string | null;
   description: string | null;
   created_at: string;
-  method: RubWithdrawalMethod;
+  method: RubWithdrawalMethod | "crypto";
+  network: WalletAdminCryptoNetwork | null;
   recipient: Record<string, string>;
   requester: WalletAdminRequester | null;
 }
