@@ -5,47 +5,40 @@
 =========================================================
 
  Лицевая сторона:
- - Общий баланс выбранного актива.
- - Пять основных балансов.
- - Пять криптовалютных активов.
- - Кнопка переворота карты.
+ - Заголовок МОЙ КОШЕЛЁК.
+ - Один глаз в правом верхнем углу.
+ - Крупный баланс выбранного актива.
+ - Два ряда карточек активов.
 
  Обратная сторона:
- - Персональная карта участника IVFORGE.
+ - Логотип IVFORGE.
+ - DIGITAL MEMBER CARD.
+ - Чип карты.
  - Имя и фамилия.
  - Telegram username.
- - Уникальный номер участника.
- - Статус участника.
+ - Номер участника.
+ - Статус.
 
- Дизайн:
+ Визуальный стиль:
  - Чёрный фон.
  - Графитовые поверхности.
  - Белая типографика.
- - Неоново-салатовые акценты.
+ - Салатовые акценты.
  - Без фоновых свечений и градиентов.
-
- Все балансы пока демонстрационные.
- Подключение настоящих балансов выполним отдельно.
 */
+
 
 import { useState } from "react";
 
 
 // ======================================================
-// 1. ТИП ДАННЫХ ПОЛЬЗОВАТЕЛЯ
+// 1. ДАННЫЕ ПОЛЬЗОВАТЕЛЯ
 // ======================================================
 
 export interface WalletCardUser {
-  // Имя пользователя Telegram
   first_name: string;
-
-  // Фамилия пользователя Telegram
   last_name: string | null;
-
-  // Telegram username без символа @
   username: string | null;
-
-  // Уникальный номер участника из базы IVFORGE
   member_number: string;
 }
 
@@ -57,89 +50,226 @@ export interface WalletCardUser {
 interface Asset {
   id: string;
   title: string;
-  balanceLabel: string;
-  symbol: string;
+  subtitle?: string;
+  displayUnit: string;
 }
 
 
 // ======================================================
-// 3. СПИСОК ОСНОВНЫХ БАЛАНСОВ
+// 3. ОСНОВНЫЕ БАЛАНСЫ
 // ======================================================
 
 const MAIN_ASSETS: Asset[] = [
   {
     id: "IVF",
     title: "IVF",
-    balanceLabel: "IVF",
-    symbol: "IV"
+    subtitle: "Мемкоин",
+    displayUnit: "IVF"
   },
   {
     id: "RUB",
     title: "RUB",
-    balanceLabel: "RUB",
-    symbol: "₽"
+    subtitle: "Рубли",
+    displayUnit: "RUB"
   },
   {
     id: "USD",
     title: "USD",
-    balanceLabel: "USD",
-    symbol: "$"
+    subtitle: "Доллары",
+    displayUnit: "USD"
   },
   {
     id: "EUR",
     title: "EUR",
-    balanceLabel: "EUR",
-    symbol: "€"
+    subtitle: "Евро",
+    displayUnit: "EUR"
   },
   {
     id: "BONUS",
-    title: "Бонусы",
-    balanceLabel: "БОНУСОВ",
-    symbol: "+"
+    title: "БОНУСЫ",
+    subtitle: "Бонусы",
+    displayUnit: "БОНУСОВ"
   }
 ];
 
 
 // ======================================================
-// 4. СПИСОК КРИПТОВАЛЮТ
+// 4. КРИПТОВАЛЮТЫ
 // ======================================================
 
 const CRYPTO_ASSETS: Asset[] = [
   {
     id: "USDT",
     title: "USDT",
-    balanceLabel: "USDT",
-    symbol: "₮"
+    displayUnit: "USDT"
   },
   {
     id: "GRAMM",
     title: "GRAMM",
-    balanceLabel: "GRAMM",
-    symbol: "G"
+    displayUnit: "GRAMM"
   },
   {
     id: "BTC",
     title: "BTC",
-    balanceLabel: "BTC",
-    symbol: "₿"
+    displayUnit: "BTC"
   },
   {
     id: "SOL",
     title: "SOL",
-    balanceLabel: "SOL",
-    symbol: "◎"
+    displayUnit: "SOL"
   },
   {
     id: "ETH",
     title: "ETH",
-    balanceLabel: "ETH",
-    symbol: "Ξ"
+    displayUnit: "ETH"
   }
 ];
 
 
 // ======================================================
-// 5. ИКОНКА ГЛАЗА
+// 5. ИКОНКИ АКТИВОВ
+// ======================================================
+
+function AssetIcon({
+  id,
+  size = 27
+}: {
+  id: string;
+  size?: number;
+}) {
+
+  const common = {
+    width: size,
+    height: size,
+    viewBox: "0 0 40 40",
+    xmlns: "http://www.w3.org/2000/svg",
+    "aria-hidden": true as const
+  };
+
+  switch (id) {
+
+    // Фирменная иконка IVF — монеты
+    case "IVF":
+      return (
+        <svg {...common} fill="none" stroke="currentColor"
+          strokeWidth="2.4" strokeLinecap="round">
+          <ellipse cx="20" cy="11" rx="14" ry="6" />
+          <path d="M6 11v9c0 3 6 6 14 6s14-3 14-6v-9" />
+          <path d="M6 20v9c0 3 6 6 14 6s14-3 14-6v-9" />
+        </svg>
+      );
+
+    // Российский рубль
+    case "RUB":
+      return (
+        <svg {...common} fill="none" stroke="currentColor"
+          strokeWidth="2">
+          <circle cx="20" cy="20" r="15" />
+          <text x="20" y="26" textAnchor="middle"
+            fontSize="21" fontWeight="600"
+            fill="currentColor" stroke="none">₽</text>
+        </svg>
+      );
+
+    // Американский доллар
+    case "USD":
+      return (
+        <svg {...common} fill="none" stroke="currentColor"
+          strokeWidth="2">
+          <circle cx="20" cy="20" r="15" />
+          <text x="20" y="27" textAnchor="middle"
+            fontSize="22" fontWeight="600"
+            fill="currentColor" stroke="none">$</text>
+        </svg>
+      );
+
+    // Евро
+    case "EUR":
+      return (
+        <svg {...common} fill="none" stroke="currentColor"
+          strokeWidth="2">
+          <circle cx="20" cy="20" r="15" />
+          <text x="20" y="27" textAnchor="middle"
+            fontSize="22" fontWeight="600"
+            fill="currentColor" stroke="none">€</text>
+        </svg>
+      );
+
+    // Бонусы
+    case "BONUS":
+      return (
+        <svg {...common} fill="none" stroke="currentColor"
+          strokeWidth="2" strokeLinecap="round"
+          strokeLinejoin="round">
+          <rect x="5" y="16" width="30" height="19" rx="3" />
+          <path d="M20 16v19M4 13h32v7H4z" />
+          <path d="M20 13C10 13 9 10 10 7c1-3 6-2 10 6Z" />
+          <path d="M20 13c10 0 11-3 10-6-1-3-6-2-10 6Z" />
+        </svg>
+      );
+
+    // USDT
+    case "USDT":
+      return (
+        <svg {...common}>
+          <circle cx="20" cy="20" r="19" fill="#26A17B" />
+          <path
+            d="M9 10h22v4H22v3c5 .3 9 1.1 9 2.1 0 1.4-5 2.2-11 2.2s-11-.8-11-2.2c0-1 4-1.8 9-2.1v-3H9Zm5 10c2 .5 4 .7 6 .7s4-.2 6-.7v4c0 2-3 3-6 3s-6-1-6-3Z"
+            fill="#ffffff"
+          />
+        </svg>
+      );
+
+    // TON / GRAMM
+    case "GRAMM":
+      return (
+        <svg {...common} fill="none" stroke="#0098EA"
+          strokeWidth="3" strokeLinejoin="round">
+          <path d="M7 9h26L20 34Z" />
+          <path d="M7 9 20 34 22 9" />
+          <path d="M33 9 22 9" />
+        </svg>
+      );
+
+    // Bitcoin
+    case "BTC":
+      return (
+        <svg {...common}>
+          <text x="20" y="31" textAnchor="middle"
+            fill="#F7931A" fontSize="36"
+            fontWeight="700">₿</text>
+        </svg>
+      );
+
+    // Solana
+    case "SOL":
+      return (
+        <svg {...common}>
+          <path d="M8 8h27l-5 6H3Z" fill="#14F195" />
+          <path d="M8 17h27l-5 6H3Z" fill="#70E0CE" />
+          <path d="M8 26h27l-5 6H3Z" fill="#9945FF" />
+        </svg>
+      );
+
+    // Ethereum
+    case "ETH":
+      return (
+        <svg {...common}>
+          <path d="M20 2 7 21l13-6Z" fill="#AEB5C2" />
+          <path d="m20 2 13 19-13-6Z" fill="#758091" />
+          <path d="m7 24 13 14V19Z" fill="#AEB5C2" />
+          <path d="m33 24-13 14V19Z" fill="#758091" />
+        </svg>
+      );
+
+    default:
+      return null;
+  }
+}
+
+
+// ======================================================
+// 6. ИКОНКА ГЛАЗА
 // ======================================================
 
 function EyeIcon({ hidden = false }: { hidden?: boolean }) {
@@ -151,30 +281,21 @@ function EyeIcon({ hidden = false }: { hidden?: boolean }) {
       height="22"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.7"
+      strokeWidth="1.8"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
     >
-
-      {/* Основной контур глаза */}
       <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
-
-      {/* Зрачок */}
       <circle cx="12" cy="12" r="3" />
-
-      {/* Линия скрытия баланса */}
-      {hidden && (
-        <path d="M3 3l18 18" />
-      )}
-
+      {hidden && <path d="M3 3l18 18" />}
     </svg>
   );
 }
 
 
 // ======================================================
-// 6. ИКОНКА ЧИПА БАНКОВСКОЙ КАРТЫ
+// 7. ЧИП БАНКОВСКОЙ КАРТЫ
 // ======================================================
 
 function CardChip() {
@@ -182,33 +303,25 @@ function CardChip() {
   return (
     <svg
       viewBox="0 0 54 42"
-      width="54"
-      height="42"
+      width="48"
+      height="38"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
     >
-      <rect
-        x="1"
-        y="1"
-        width="52"
-        height="40"
-        rx="7"
-        fill="#AEB49F"
-        stroke="#737A65"
-        strokeWidth="1.5"
-      />
+      <rect x="1" y="1" width="52" height="40"
+        rx="6" fill="#C5C5C5" stroke="#888888" />
 
       <path
         d="M18 1V41M36 1V41M1 14H53M1 28H53"
-        stroke="#747C65"
-        strokeWidth="1.3"
+        stroke="#737373"
+        strokeWidth="1.2"
       />
 
       <path
         d="M18 14H36V28H18Z"
-        stroke="#747C65"
-        strokeWidth="1.3"
+        stroke="#737373"
+        strokeWidth="1.2"
       />
     </svg>
   );
@@ -216,19 +329,12 @@ function CardChip() {
 
 
 // ======================================================
-// 7. ФОРМАТИРОВАНИЕ НОМЕРА УЧАСТНИКА
+// 8. НОМЕР УЧАСТНИКА
 // ======================================================
 
 function formatMemberNumber(value: string): string {
 
-  /*
-   * Номер приходит из Supabase.
-   *
-   * Пример:
-   * В базе: 371
-   * На карте: IVF-000371
-   */
-
+  // Извлекаем числовую часть номера
   const digits = value.replace(/\D/g, "");
 
   if (!digits) {
@@ -240,7 +346,7 @@ function formatMemberNumber(value: string): string {
 
 
 // ======================================================
-// 8. ОСНОВНОЙ КОМПОНЕНТ
+// 9. КОМПОНЕНТ ДВУСТОРОННЕЙ КАРТЫ
 // ======================================================
 
 interface WalletFlipCardProps {
@@ -253,7 +359,7 @@ export default function WalletFlipCard({
   language
 }: WalletFlipCardProps) {
 
-  // Выбранный актив
+  // По умолчанию выбран наш мемкоин IVF
   const [selectedAsset, setSelectedAsset] = useState<Asset>(
     MAIN_ASSETS[0]
   );
@@ -261,10 +367,8 @@ export default function WalletFlipCard({
   // Состояние переворота карты
   const [isFlipped, setIsFlipped] = useState(false);
 
-  // Состояние скрытия баланса
-  const [balanceHidden, setBalanceHidden] = useState(false);
 
-  // Полное имя пользователя
+  // Имя владельца карты
   const fullName = [
     user.first_name,
     user.last_name
@@ -272,32 +376,38 @@ export default function WalletFlipCard({
     .filter(Boolean)
     .join(" ");
 
+
   // Telegram username
-  const telegramUsername = user.username
+  const username = user.username
     ? `@${user.username}`
-    : "Telegram username не указан";
+    : "Telegram username отсутствует";
+
 
   // Уникальный номер участника
-  const formattedMemberNumber = formatMemberNumber(
+  const memberNumber = formatMemberNumber(
     user.member_number
   );
 
-  // Функция переключения актива
+
+  // Переключение выбранного актива
   function selectAsset(asset: Asset) {
+
     setSelectedAsset(asset);
 
-    // При выборе актива возвращаемся к кошельку
+    // При выборе актива показываем лицевую сторону
     setIsFlipped(false);
   }
 
-  // Функция переворота карты
-  function flipCard() {
+
+  // Переворот между кошельком и картой
+  function toggleCard() {
+
     setIsFlipped((previous) => !previous);
   }
 
 
   // ====================================================
-  // 9. ОТОБРАЖЕНИЕ КАРТЫ
+  // 10. ОТОБРАЖЕНИЕ ДВУСТОРОННЕЙ КАРТЫ
   // ====================================================
 
   return (
@@ -307,7 +417,6 @@ export default function WalletFlipCard({
       aria-label="Кошелёк IVFORGE"
     >
 
-      {/* Контейнер 3D-переворота */}
       <div
         className={`wallet-flip-container ${
           isFlipped ? "is-flipped" : ""
@@ -326,7 +435,7 @@ export default function WalletFlipCard({
             aria-hidden={isFlipped}
           >
 
-            {/* Заголовок кошелька */}
+            {/* Заголовок и единственная кнопка глаза */}
             <div className="wallet-heading">
 
               <div className="wallet-heading-title">
@@ -335,14 +444,13 @@ export default function WalletFlipCard({
                   : "MY WALLET"}
               </div>
 
-              {/* Кнопка переворота карты */}
               <button
                 type="button"
                 className="wallet-eye-button"
-                onClick={flipCard}
+                onClick={toggleCard}
                 aria-label={
                   language === "ru"
-                    ? "Открыть персональную карту"
+                    ? "Открыть карту участника"
                     : "Open member card"
                 }
                 tabIndex={isFlipped ? -1 : 0}
@@ -353,49 +461,25 @@ export default function WalletFlipCard({
             </div>
 
 
-            {/* Верхний блок выбранного баланса */}
+            {/* Крупный баланс выбранного актива */}
             <div className="wallet-main-balance">
 
-              <div className="wallet-balance-name">
-                {selectedAsset.title}
+              <div className="wallet-main-icon">
+                <AssetIcon
+                  id={selectedAsset.id}
+                  size={48}
+                />
               </div>
 
               <div className="wallet-balance-value">
-
-                {balanceHidden
-                  ? "••••••"
-                  : selectedAsset.id === "BONUS"
-                    ? `0 ${selectedAsset.balanceLabel}`
-                    : `0 ${selectedAsset.balanceLabel}`}
-
+                0 {selectedAsset.displayUnit}
               </div>
-
-              <button
-                type="button"
-                className="wallet-balance-visibility"
-                onClick={() => setBalanceHidden(
-                  (previous) => !previous
-                )}
-                aria-label={
-                  balanceHidden
-                    ? "Показать баланс"
-                    : "Скрыть баланс"
-                }
-              >
-                <EyeIcon hidden={balanceHidden} />
-              </button>
 
             </div>
 
 
-            {/* Основные балансы */}
+            {/* Первый ряд — основные балансы */}
             <div className="wallet-assets-group">
-
-              <div className="wallet-assets-label">
-                {language === "ru"
-                  ? "ОСНОВНЫЕ БАЛАНСЫ"
-                  : "MAIN BALANCES"}
-              </div>
 
               <div className="wallet-assets-grid">
 
@@ -416,11 +500,18 @@ export default function WalletFlipCard({
                   >
 
                     <span className="wallet-asset-symbol">
-                      {asset.symbol}
+                      <AssetIcon
+                        id={asset.id}
+                        size={27}
+                      />
                     </span>
 
                     <span className="wallet-asset-title">
                       {asset.title}
+                    </span>
+
+                    <span className="wallet-asset-subtitle">
+                      {asset.subtitle}
                     </span>
 
                   </button>
@@ -432,14 +523,8 @@ export default function WalletFlipCard({
             </div>
 
 
-            {/* Криптовалютные балансы */}
-            <div className="wallet-assets-group">
-
-              <div className="wallet-assets-label">
-                {language === "ru"
-                  ? "КРИПТОВАЛЮТЫ"
-                  : "CRYPTO ASSETS"}
-              </div>
+            {/* Второй ряд — криптовалюты */}
+            <div className="wallet-assets-group wallet-crypto-group">
 
               <div className="wallet-assets-grid">
 
@@ -448,7 +533,7 @@ export default function WalletFlipCard({
                   <button
                     key={asset.id}
                     type="button"
-                    className={`wallet-asset-card ${
+                    className={`wallet-asset-card crypto-asset-card ${
                       selectedAsset.id === asset.id
                         ? "active"
                         : ""
@@ -460,7 +545,10 @@ export default function WalletFlipCard({
                   >
 
                     <span className="wallet-asset-symbol">
-                      {asset.symbol}
+                      <AssetIcon
+                        id={asset.id}
+                        size={29}
+                      />
                     </span>
 
                     <span className="wallet-asset-title">
@@ -487,14 +575,14 @@ export default function WalletFlipCard({
             aria-hidden={!isFlipped}
           >
 
-            {/* Персональная карта IVFORGE */}
             <div className="ivforge-member-card">
 
-              {/* Верхняя часть карты */}
+
+              {/* Логотип и название карты */}
               <div className="member-card-header">
 
                 <div className="member-card-brand">
-                  IVFORGE
+                  <span>IV</span><strong>FORGE</strong>
                 </div>
 
                 <div className="member-card-type">
@@ -510,27 +598,21 @@ export default function WalletFlipCard({
               </div>
 
 
-              {/* Данные владельца */}
+              {/* Имя и username владельца */}
               <div className="member-card-details">
-
-                <div className="member-card-name-label">
-                  {language === "ru"
-                    ? "ВЛАДЕЛЕЦ КАРТЫ"
-                    : "CARD HOLDER"}
-                </div>
 
                 <div className="member-card-name">
                   {fullName || "IVFORGE MEMBER"}
                 </div>
 
                 <div className="member-card-username">
-                  {telegramUsername}
+                  {username}
                 </div>
 
               </div>
 
 
-              {/* Нижняя часть карты */}
+              {/* Номер и статус участника */}
               <div className="member-card-footer">
 
                 <div className="member-card-number-block">
@@ -542,10 +624,12 @@ export default function WalletFlipCard({
                   </div>
 
                   <div className="member-card-number">
-                    {formattedMemberNumber}
+                    {memberNumber}
                   </div>
 
                 </div>
+
+                <div className="member-card-divider" />
 
                 <div className="member-card-status">
 
@@ -556,32 +640,38 @@ export default function WalletFlipCard({
                   </div>
 
                   <div className="member-card-status-value">
+
+                    <span className="member-card-crown">
+                      ♛
+                    </span>
+
                     {language === "ru"
                       ? "Участник экосистемы"
                       : "Ecosystem Member"}
+
                   </div>
 
                 </div>
 
               </div>
 
+
+              {/* Кнопка возврата к кошельку */}
+              <button
+                type="button"
+                className="wallet-eye-button member-card-return"
+                onClick={toggleCard}
+                aria-label={
+                  language === "ru"
+                    ? "Вернуться к кошельку"
+                    : "Return to wallet"
+                }
+                tabIndex={isFlipped ? 0 : -1}
+              >
+                <EyeIcon hidden />
+              </button>
+
             </div>
-
-
-            {/* Кнопка возврата к кошельку */}
-            <button
-              type="button"
-              className="wallet-eye-button member-card-return"
-              onClick={flipCard}
-              aria-label={
-                language === "ru"
-                  ? "Вернуться к кошельку"
-                  : "Return to wallet"
-              }
-              tabIndex={isFlipped ? 0 : -1}
-            >
-              <EyeIcon hidden />
-            </button>
 
           </div>
 
