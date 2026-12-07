@@ -143,6 +143,42 @@ export interface RubWithdrawalResult {
   };
 }
 
+
+// ======================================================
+// 4A. ТИПЫ ЗАЯВКИ НА КРИПТОВАЛЮТНЫЙ ВЫВОД
+// ======================================================
+
+export type WalletCryptoAssetCode = "USDT" | "GRAMM" | "BTC" | "SOL" | "ETH";
+export type WalletCryptoNetwork = "TRC20" | "TON" | "BITCOIN" | "SOLANA" | "ETHEREUM";
+
+export interface CreateCryptoWithdrawalRequest {
+  asset_code: WalletCryptoAssetCode;
+  amount: string;
+  network: WalletCryptoNetwork;
+  wallet_address: string;
+  idempotency_key: string;
+}
+
+export interface CryptoWithdrawalResult {
+  success: true;
+  duplicate: boolean;
+  transaction: {
+    id: string;
+    reference_code: string;
+    asset_code: WalletCryptoAssetCode;
+    amount: string | number;
+    direction: "outgoing";
+    operation_type: "withdrawal";
+    status: WalletTransactionStatus;
+    created_at: string;
+  };
+  balance: {
+    total_balance: string | number;
+    frozen_balance: string | number;
+    available_balance: string | number;
+  };
+}
+
 // ======================================================
 // 5. ЕДИНЫЙ КЛАСС ОШИБОК API
 // ======================================================
@@ -306,6 +342,22 @@ export async function createRubWithdrawal(
   request: CreateRubWithdrawalRequest,
 ): Promise<RubWithdrawalResult> {
   return await requestEdgeFunction<RubWithdrawalResult>(
+    WALLET_WITHDRAWAL_URL,
+    sessionToken,
+    request as unknown as Record<string, unknown>,
+  );
+}
+
+
+// ======================================================
+// 10A. СОЗДАНИЕ ЗАЯВКИ НА КРИПТОВАЛЮТНЫЙ ВЫВОД
+// ======================================================
+
+export async function createCryptoWithdrawal(
+  sessionToken: string,
+  request: CreateCryptoWithdrawalRequest,
+): Promise<CryptoWithdrawalResult> {
+  return await requestEdgeFunction<CryptoWithdrawalResult>(
     WALLET_WITHDRAWAL_URL,
     sessionToken,
     request as unknown as Record<string, unknown>,
