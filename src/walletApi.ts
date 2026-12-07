@@ -320,6 +320,8 @@ export async function createRubWithdrawal(
 export type WalletAdminRole = "owner" | "admin";
 export type WalletAdminDecision = "approve" | "reject";
 export type WalletAdminAdjustmentOperation = "credit" | "debit";
+export type WalletAdminReservationType = "withdrawal" | "investment";
+export type WalletAdminReservationAction = "freeze" | "release";
 
 export interface WalletAdminAccess {
   is_admin: boolean;
@@ -374,6 +376,17 @@ export interface WalletAdminMembersResult {
   };
 }
 
+export interface WalletAdminReservation {
+  id: string;
+  asset_code: WalletAssetCode;
+  reservation_type: WalletAdminReservationType;
+  amount: string;
+  status: "active";
+  reason: string | null;
+  created_at: string;
+  is_manual: boolean;
+}
+
 export interface WalletAdminMemberDetail {
   profile: {
     id: string;
@@ -386,6 +399,7 @@ export interface WalletAdminMemberDetail {
     is_premium?: boolean;
   };
   balances: WalletBalance[];
+  reservations: WalletAdminReservation[];
 }
 
 export interface WalletAdminBalanceAdjustmentRequest {
@@ -395,6 +409,35 @@ export interface WalletAdminBalanceAdjustmentRequest {
   amount: string;
   reason: string;
   idempotency_key: string;
+}
+
+export interface WalletAdminReservationRequest {
+  target_profile_id: string;
+  asset_code: WalletAssetCode;
+  reservation_action: WalletAdminReservationAction;
+  reservation_type: WalletAdminReservationType;
+  amount?: string;
+  reservation_id?: string;
+  reason: string;
+  idempotency_key: string;
+}
+
+export interface WalletAdminReservationResult {
+  success: boolean;
+  duplicate?: boolean;
+  reservation?: {
+    id: string;
+    profile_id: string;
+    asset_code: WalletAssetCode;
+    reservation_type: WalletAdminReservationType;
+    amount: string | number;
+    status: "active" | "released" | "settled" | "cancelled";
+  };
+  balance?: {
+    total_balance: string | number;
+    frozen_balance: string | number;
+    available_balance: string | number;
+  };
 }
 
 export interface WalletAdminBalanceAdjustmentResult {
@@ -418,12 +461,13 @@ export interface WalletAdminBalanceAdjustmentResult {
 
 export interface WalletAdminAuditEntry {
   id: string;
-  event_type: "adjustment" | "withdrawal";
+  event_type: "adjustment" | "withdrawal" | "reservation";
   admin_profile_id: string | null;
   target_profile_id: string;
   transaction_id: string | null;
   idempotency_key: string | null;
-  operation: WalletAdminAdjustmentOperation | "withdrawal";
+  operation: WalletAdminAdjustmentOperation | "withdrawal" | WalletAdminReservationAction;
+  reservation_type?: WalletAdminReservationType;
   asset_code: WalletAssetCode;
   amount: string | number;
   reason: string;
@@ -583,6 +627,30 @@ export async function adjustWalletAdminBalance(
 }
 
 // ======================================================
+// 19. РУЧНАЯ ЗАМОРОЗКА / ОСВОБОЖДЕНИЕ РЕЗЕРВА — ТОЛЬКО OWNER
+// ======================================================
+
+export async function manageWalletAdminReservation(
+  sessionToken: string,
+  request: WalletAdminReservationRequest,
+): Promise<WalletAdminReservationResult> {
+  return await requestWalletAdmin(
+    sessionToken,
+    {
+      action: "manage_reservation",
+      target_profile_id: request.target_profile_id,
+      asset_code: request.asset_code,
+      reservation_action: request.reservation_action,
+      reservation_type: request.reservation_type,
+      ...(request.amount !== undefined ? { amount: request.amount } : {}),
+      ...(request.reservation_id ? { reservation_id: request.reservation_id } : {}),
+      reason: request.reason,
+      idempotency_key: request.idempotency_key,
+    },
+  );
+}
+
+// ======================================================
 // 19. ЖУРНАЛ АДМИНИСТРАТИВНЫХ КОРРЕКТИРОВОК
 // ======================================================
 
@@ -619,7 +687,9 @@ export type WalletAdminTableKey =
   | "app_sessions"
   | "telegram_auth_replays"
   | "ivforge_admins"
-  | "ivforge_admin_audit_log";
+  | "ivforge_admin_audit_log"
+  | "wallet_balance_reservations"
+  | "ivforge_reservation_audit_log";
 
 export interface WalletAdminTableColumn {
   name: string;
