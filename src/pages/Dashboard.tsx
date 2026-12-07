@@ -1,4 +1,5 @@
 
+
 /*
 =========================================================
  IVFORGE — ГЛАВНАЯ СТРАНИЦА ЛИЧНОГО КАБИНЕТА
@@ -258,7 +259,8 @@ const TEXTS = {
 
 export default function Dashboard({
   user,
-  language
+  language,
+  sessionToken
 }: DashboardProps) {
 
   // Активный раздел кабинета
@@ -316,6 +318,7 @@ export default function Dashboard({
           <WalletFlipCard
             user={walletUser}
             language={language}
+            sessionToken={sessionToken}
           />
 
           {/* Быстрый доступ */}
@@ -392,6 +395,8 @@ export default function Dashboard({
           <WalletFlipCard
             user={walletUser}
             language={language}
+            sessionToken={sessionToken}
+            showDetails
           />
 
         </div>
