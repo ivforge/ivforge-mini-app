@@ -203,7 +203,7 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
   }
 
   async function submitAction() {
-    if (!actionRequest || !actionMode) return;
+    if (!actionRequest || !actionMode || actionMode === "confirm_payment") return;
     if (actionMode === "awaiting_payment" && paymentInstructions.trim().length < 3) {
       setError(t.required);
       return;
