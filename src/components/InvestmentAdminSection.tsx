@@ -56,6 +56,8 @@ const ru = {
   receivedAmount: "Фактически полученная сумма",
   evidenceReference: "Номер операции / документа",
   confirmationNote: "Комментарий о проверке поступления",
+  evidenceHint: "Обязательно: укажите номер банковской операции, чека или документа (не менее 3 символов).",
+  confirmationHint: "Обязательно: кратко опишите, как проверено фактическое поступление средств (не менее 3 символов).",
   confirmWarning: "Подтверждайте только после фактической проверки поступления денег. Сумма должна совпадать с заявкой.",
   confirmSuccess: "Поступление подтверждено, вклад открыт",
   save: "Сохранить",
@@ -104,6 +106,8 @@ const en = {
   receivedAmount: "Actually received amount",
   evidenceReference: "Transaction / document reference",
   confirmationNote: "Note about payment verification",
+  evidenceHint: "Required: enter the bank transaction, receipt or document reference (at least 3 characters).",
+  confirmationHint: "Required: briefly describe how the actual receipt of funds was verified (at least 3 characters).",
   confirmWarning: "Confirm only after verifying that the funds were actually received. The amount must match the application.",
   confirmSuccess: "Payment confirmed and investment opened",
   save: "Save",
@@ -157,7 +161,6 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const [clickDebug, setClickDebug] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -201,7 +204,6 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
     setEvidenceReference("");
     setConfirmationNote("");
     setError("");
-    setClickDebug("");
   }
 
   async function submitAction() {
@@ -236,25 +238,20 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
   }
 
   async function submitPaymentConfirmation() {
-    setClickDebug(language === "ru" ? "Функция подтверждения вызвана" : "Confirmation function entered");
-    if (!actionRequest || actionMode !== "confirm_payment") {
-      setClickDebug(language === "ru" ? "ОШИБКА: нет выбранной заявки или неверный режим" : "ERROR: request or mode missing");
-      return;
-    }
+    if (!actionRequest || actionMode !== "confirm_payment") return;
+
     const amount = receivedAmount.trim();
     if (!/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(amount) || Number(amount) <= 0) {
       setError(t.required);
-      setClickDebug(language === "ru" ? "Проверка остановлена: неверная сумма" : "Validation stopped: invalid amount");
       return;
     }
     if (evidenceReference.trim().length < 3 || confirmationNote.trim().length < 3) {
       setError(t.required);
-      setClickDebug(language === "ru" ? "Проверка остановлена: заполните документ и комментарий (минимум 3 символа)" : "Validation stopped: evidence and note must have at least 3 characters");
       return;
     }
+
     setBusy(true);
     setError("");
-    setClickDebug(language === "ru" ? "Поля проверены. Отправляю запрос в Supabase…" : "Fields validated. Sending request to Supabase…");
     try {
       await confirmInvestmentAdminPayment(sessionToken, {
         requestId: actionRequest.id,
@@ -262,15 +259,12 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
         evidenceReference: evidenceReference.trim(),
         confirmationNote: confirmationNote.trim(),
       });
-      setClickDebug(language === "ru" ? "Сервер подтвердил операцию. Обновляю список…" : "Server confirmed. Refreshing list…");
       setSuccess(t.confirmSuccess);
       setActionRequest(null);
       setActionMode(null);
       await load();
     } catch (e) {
-      const message = e instanceof Error ? e.message : t.error;
-      setError(message);
-      setClickDebug(language === "ru" ? `Ошибка запроса: ${message}` : `Request error: ${message}`);
+      setError(e instanceof Error ? e.message : t.error);
     } finally {
       setBusy(false);
     }
@@ -401,10 +395,12 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
               <div className="iv-invest-admin-warning" style={{ marginTop: 12 }}>{t.confirmWarning}</div>
               <label className="iv-invest-admin-label">{t.receivedAmount} ({actionRequest.asset_code})</label>
               <input className="iv-invest-admin-input" inputMode="decimal" value={receivedAmount} onChange={(e) => setReceivedAmount(e.target.value)} />
-              <label className="iv-invest-admin-label">{t.evidenceReference}</label>
-              <input className="iv-invest-admin-input" value={evidenceReference} onChange={(e) => setEvidenceReference(e.target.value)} maxLength={200} />
-              <label className="iv-invest-admin-label">{t.confirmationNote}</label>
-              <textarea className="iv-invest-admin-textarea" value={confirmationNote} onChange={(e) => setConfirmationNote(e.target.value)} maxLength={500} />
+              <label className="iv-invest-admin-label">{t.evidenceReference} *</label>
+              <input className="iv-invest-admin-input" value={evidenceReference} onChange={(e) => setEvidenceReference(e.target.value)} maxLength={200} required minLength={3} />
+              <div className="iv-invest-admin-muted">{t.evidenceHint}</div>
+              <label className="iv-invest-admin-label">{t.confirmationNote} *</label>
+              <textarea className="iv-invest-admin-textarea" value={confirmationNote} onChange={(e) => setConfirmationNote(e.target.value)} maxLength={500} required minLength={3} />
+              <div className="iv-invest-admin-muted">{t.confirmationHint}</div>
             </>}
             {actionMode === "rejected" && <>
               <label className="iv-invest-admin-label">{t.rejectLabel}</label>
@@ -412,7 +408,6 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
             </>}
             <label className="iv-invest-admin-label">{t.notesLabel}</label>
             <textarea className="iv-invest-admin-textarea" value={adminNotes} onChange={(e) => setAdminNotes(e.target.value)} />
-            {clickDebug && <div className="iv-invest-admin-success" style={{ marginTop: 10 }}>{clickDebug}</div>}
             {error && <div className="iv-invest-admin-alert" style={{ marginTop: 10 }}>{error}</div>}
             <div className="iv-invest-admin-modal-actions">
               <button type="button" className="iv-invest-admin-btn" onClick={() => { setActionRequest(null); setActionMode(null); }}>{t.cancel}</button>
@@ -420,9 +415,7 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
                 type="button"
                 className="iv-invest-admin-btn primary"
                 disabled={busy}
-                onPointerDown={() => setClickDebug(language === "ru" ? "Нажатие зарегистрировано" : "Press registered")}
                 onClick={() => {
-                  setClickDebug(language === "ru" ? "Обработчик кнопки запущен" : "Button handler started");
                   if (busy) return;
                   if (actionMode === "confirm_payment") {
                     void submitPaymentConfirmation();
