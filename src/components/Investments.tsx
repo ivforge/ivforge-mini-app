@@ -4,10 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import {
   getInvestmentProducts,
   getMyInvestments,
-  InvestmentProduct,
-  Investment,
   InvestmentApiError,
 } from "../investmentsApi";
+import type { InvestmentProduct, Investment } from "../investmentsApi";
 
 interface InvestmentsProps {
   language: "ru" | "en";
