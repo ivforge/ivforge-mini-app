@@ -375,7 +375,20 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
       })}
       {actionRequest && actionMode && (
         <div className="iv-invest-admin-overlay" role="presentation">
-          <div className="iv-invest-admin-modal" role="dialog" aria-modal="true">
+          <form
+            className="iv-invest-admin-modal"
+            role="dialog"
+            aria-modal="true"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (busy) return;
+              if (actionMode === "confirm_payment") {
+                void submitPaymentConfirmation();
+              } else {
+                void submitAction();
+              }
+            }}
+          >
             <h3 style={{ margin: 0, fontSize: 15 }}>{actionMode === "contacted" ? t.contact : actionMode === "awaiting_payment" ? t.payment : actionMode === "confirm_payment" ? t.confirmPayment : t.reject}</h3>
             {actionMode === "awaiting_payment" && <>
               <label className="iv-invest-admin-label">{t.paymentLabel}</label>
@@ -399,9 +412,11 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
             {error && <div className="iv-invest-admin-alert" style={{ marginTop: 10 }}>{error}</div>}
             <div className="iv-invest-admin-modal-actions">
               <button type="button" className="iv-invest-admin-btn" onClick={() => { setActionRequest(null); setActionMode(null); }}>{t.cancel}</button>
-              <button type="button" className="iv-invest-admin-btn primary" onClick={() => void (actionMode === "confirm_payment" ? submitPaymentConfirmation() : submitAction())} disabled={busy}>{busy ? "…" : t.save}</button>
+              <button type="submit" className="iv-invest-admin-btn primary" disabled={busy}>
+                {busy ? (language === "ru" ? "Обрабатываем…" : "Processing…") : t.save}
+              </button>
             </div>
-          </div>
+          </form>
         </div>
       )}
     </section>
