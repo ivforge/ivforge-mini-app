@@ -157,6 +157,7 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [clickDebug, setClickDebug] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -200,6 +201,7 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
     setEvidenceReference("");
     setConfirmationNote("");
     setError("");
+    setClickDebug("");
   }
 
   async function submitAction() {
@@ -400,6 +402,7 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
             </>}
             <label className="iv-invest-admin-label">{t.notesLabel}</label>
             <textarea className="iv-invest-admin-textarea" value={adminNotes} onChange={(e) => setAdminNotes(e.target.value)} />
+            {clickDebug && <div className="iv-invest-admin-success" style={{ marginTop: 10 }}>{clickDebug}</div>}
             {error && <div className="iv-invest-admin-alert" style={{ marginTop: 10 }}>{error}</div>}
             <div className="iv-invest-admin-modal-actions">
               <button type="button" className="iv-invest-admin-btn" onClick={() => { setActionRequest(null); setActionMode(null); }}>{t.cancel}</button>
@@ -407,7 +410,9 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
                 type="button"
                 className="iv-invest-admin-btn primary"
                 disabled={busy}
+                onPointerDown={() => setClickDebug(language === "ru" ? "Нажатие зарегистрировано" : "Press registered")}
                 onClick={() => {
+                  setClickDebug(language === "ru" ? "Обработчик кнопки запущен" : "Button handler started");
                   if (busy) return;
                   if (actionMode === "confirm_payment") {
                     void submitPaymentConfirmation();
