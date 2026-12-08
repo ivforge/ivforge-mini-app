@@ -5,11 +5,12 @@ import {
   getInvestmentProducts,
   getMyInvestments,
   getMyInvestmentRequests,
+  getMyInvestmentPayouts,
   createInvestmentRequest,
   createInvestmentOperationKey,
   InvestmentApiError,
 } from "../investmentsApi";
-import type { InvestmentProduct, Investment } from "../investmentsApi";
+import type { InvestmentProduct, Investment, InvestmentPayout } from "../investmentsApi";
 
 interface InvestmentsProps {
   language: "ru" | "en";
@@ -34,6 +35,16 @@ const TEXT = {
     requestsTitle: "МОИ ЗАЯВКИ",
     noRequests: "У вас пока нет инвестиционных заявок",
     requestDetails: "Подробнее о заявке",
+    investmentDetails: "Информация о вкладе",
+    payoutSchedule: "ГРАФИК ВЫПЛАТ",
+    payoutDate: "Дата выплаты",
+    payoutAmount: "Сумма",
+    payoutStatus: "Статус выплаты",
+    payoutPaid: "Выплачено",
+    payoutUnpaid: "Не выплачено",
+    payoutsLoading: "Загружаем график выплат...",
+    payoutsError: "Не удалось загрузить график выплат.",
+    noPayouts: "График выплат пока не сформирован.",
     requestDate: "Дата подачи",
     requestProduct: "Продукт",
     requestAmount: "Сумма",
@@ -107,6 +118,16 @@ const TEXT = {
     requestsTitle: "MY APPLICATIONS",
     noRequests: "You don't have any investment applications yet",
     requestDetails: "Application details",
+    investmentDetails: "Investment details",
+    payoutSchedule: "PAYOUT SCHEDULE",
+    payoutDate: "Payment date",
+    payoutAmount: "Amount",
+    payoutStatus: "Payout status",
+    payoutPaid: "Paid",
+    payoutUnpaid: "Not paid",
+    payoutsLoading: "Loading payout schedule...",
+    payoutsError: "Unable to load payout schedule.",
+    noPayouts: "No payout schedule is available yet.",
     requestDate: "Submission date",
     requestProduct: "Product",
     requestAmount: "Amount",
@@ -267,15 +288,28 @@ function getStatusColor(status: string): string {
 function InvestmentCard({
   investment,
   language,
+  onClick,
 }: {
   investment: Investment;
   language: "ru" | "en";
+  onClick: () => void;
 }) {
   const t = TEXT[language];
 
   return (
     <article
+      role="button"
+      tabIndex={0}
+      onClick={onClick}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onClick();
+        }
+      }}
+      aria-label={`${t.investmentDetails}: ${investment.product_name_snapshot}`}
       style={{
+        cursor: "pointer",
         minWidth: "min(84vw, 340px)",
         maxWidth: "340px",
         flex: "0 0 auto",
@@ -379,6 +413,78 @@ function InvestmentCard({
         {investment.reference_code}
       </div>
     </article>
+  );
+}
+
+function InvestmentDetails({
+  investment,
+  payouts,
+  payoutsLoading,
+  payoutsError,
+  language,
+  onClose,
+}: {
+  investment: Investment;
+  payouts: InvestmentPayout[];
+  payoutsLoading: boolean;
+  payoutsError: boolean;
+  language: "ru" | "en";
+  onClose: () => void;
+}) {
+  const t = TEXT[language];
+  const ru = language === "ru";
+  const detail = (label: string, value: string) => (
+    <div style={{ display: "flex", justifyContent: "space-between", gap: "14px", padding: "11px 0", borderBottom: `1px solid ${COLORS.border}` }}>
+      <span style={{ color: COLORS.muted, fontSize: "12px" }}>{label}</span>
+      <strong style={{ color: COLORS.text, fontSize: "12px", textAlign: "right", overflowWrap: "anywhere" }}>{value}</strong>
+    </div>
+  );
+
+  return (
+    <div role="dialog" aria-modal="true" aria-label={t.investmentDetails}
+      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
+      style={{ position: "fixed", inset: 0, zIndex: 10001, display: "flex", alignItems: "flex-end", justifyContent: "center", padding: "12px", background: "rgba(0,0,0,0.82)", backdropFilter: "blur(7px)" }}>
+      <div style={{ width: "100%", maxWidth: "540px", maxHeight: "90vh", overflowY: "auto", boxSizing: "border-box", padding: "22px", borderRadius: "24px 24px 18px 18px", border: `1px solid ${COLORS.border}`, background: "linear-gradient(160deg, #171C17 0%, #090B09 75%)", boxShadow: "0 20px 70px rgba(0,0,0,0.55)" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", marginBottom: "18px" }}>
+          <div style={{ color: COLORS.text, fontSize: "18px", fontWeight: 850 }}>{t.investmentDetails}</div>
+          <button type="button" onClick={onClose} style={{ border: `1px solid ${COLORS.border}`, borderRadius: "10px", background: COLORS.cardSecondary, color: COLORS.text, padding: "8px 12px", cursor: "pointer" }}>{t.close}</button>
+        </div>
+        <div style={{ color: COLORS.text, fontSize: "17px", fontWeight: 850, marginBottom: "8px" }}>{investment.product_name_snapshot}</div>
+        <div style={{ color: COLORS.accent, fontSize: "26px", fontWeight: 900, marginBottom: "12px", overflowWrap: "anywhere" }}>{formatAmount(investment.principal_amount, investment.asset_code)}</div>
+        {detail(t.requestStatus, getInvestmentStatus(investment.status, language))}
+        {detail(t.opened, formatDate(investment.opened_at, language))}
+        {detail(t.maturity, formatDate(investment.maturity_at, language))}
+        {detail(t.rate, `${investment.monthly_rate_percent}%${ru ? " в месяц" : " per month"}`)}
+        {detail(t.term, `${investment.term_months} ${t.months}`)}
+        {detail(ru ? "Номер вклада" : "Investment reference", investment.reference_code)}
+        <div style={{ marginTop: "24px", marginBottom: "12px", color: COLORS.text, fontSize: "12px", fontWeight: 900, letterSpacing: "0.8px" }}>{t.payoutSchedule}</div>
+        {payoutsLoading ? (
+          <div style={{ padding: "18px", borderRadius: "12px", background: COLORS.card, color: COLORS.muted, fontSize: "12px" }}>{t.payoutsLoading}</div>
+        ) : payoutsError ? (
+          <div style={{ padding: "18px", borderRadius: "12px", background: COLORS.card, color: COLORS.danger, fontSize: "12px" }}>{t.payoutsError}</div>
+        ) : payouts.length === 0 ? (
+          <div style={{ padding: "18px", borderRadius: "12px", background: COLORS.card, color: COLORS.muted, fontSize: "12px" }}>{t.noPayouts}</div>
+        ) : (
+          <div style={{ border: `1px solid ${COLORS.border}`, borderRadius: "13px", overflow: "hidden" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1.1fr 1fr auto", gap: "8px", padding: "11px 10px", background: COLORS.cardSecondary, color: COLORS.muted, fontSize: "10px", fontWeight: 800 }}>
+              <span>{t.payoutDate}</span><span>{t.payoutAmount}</span><span>{t.payoutStatus}</span>
+            </div>
+            {payouts.map((payout) => {
+              const paid = payout.status === "paid";
+              const statusColor = paid ? COLORS.accent : "#E7B85B";
+              const amount = payout.total_amount && Number(payout.total_amount) > 0 ? payout.total_amount : payout.income_amount;
+              return (
+                <div key={payout.id} style={{ display: "grid", gridTemplateColumns: "1.1fr 1fr auto", gap: "8px", alignItems: "center", padding: "12px 10px", borderTop: `1px solid ${COLORS.border}` }}>
+                  <span style={{ color: COLORS.text, fontSize: "11px" }}>{formatDate(payout.scheduled_for, language)}</span>
+                  <span style={{ color: COLORS.text, fontSize: "11px", fontWeight: 750, overflowWrap: "anywhere" }}>{formatAmount(amount, payout.asset_code)}</span>
+                  <span style={{ color: statusColor, fontSize: "10px", fontWeight: 800, whiteSpace: "nowrap" }}>{paid ? t.payoutPaid : t.payoutUnpaid}</span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -1232,6 +1338,35 @@ export default function Investments({
   const [activeInvestmentIndex, setActiveInvestmentIndex] = useState(0);
   const [selectedProduct, setSelectedProduct] = useState<InvestmentProduct | null>(null);
   const [applicationProduct, setApplicationProduct] = useState<InvestmentProduct | null>(null);
+  const [selectedInvestment, setSelectedInvestment] = useState<Investment | null>(null);
+  const [investmentPayouts, setInvestmentPayouts] = useState<InvestmentPayout[]>([]);
+  const [payoutsLoading, setPayoutsLoading] = useState(false);
+  const [payoutsError, setPayoutsError] = useState(false);
+
+  const openInvestmentDetails = async (investment: Investment) => {
+    setSelectedInvestment(investment);
+    setInvestmentPayouts([]);
+    setPayoutsLoading(true);
+    setPayoutsError(false);
+    if (!sessionToken) {
+      setPayoutsLoading(false);
+      setPayoutsError(true);
+      return;
+    }
+    try {
+      const result = await getMyInvestmentPayouts(sessionToken, {
+        page: 1,
+        pageSize: 100,
+        investmentId: investment.id,
+      });
+      setInvestmentPayouts(result.payouts);
+    } catch (err) {
+      console.error("IVFORGE investment payout loading failed:", err);
+      setPayoutsError(true);
+    } finally {
+      setPayoutsLoading(false);
+    }
+  };
 
   const loadData = useCallback(async () => {
     if (!sessionToken) {
@@ -1372,6 +1507,7 @@ export default function Investments({
                   key={investment.id}
                   investment={investment}
                   language={language}
+                  onClick={() => void openInvestmentDetails(investment)}
                 />
               ))}
             </div>
@@ -1415,10 +1551,10 @@ export default function Investments({
 
       <section style={sectionStyle}>
         <h2 style={sectionTitle}>{t.requestsTitle}</h2>
-        {requests.length === 0 ? (
+        {requests.filter((request) => request.status !== "opened").length === 0 ? (
           <div style={emptyStyle}>{t.noRequests}</div>
         ) : (
-          requests.map((request) => (
+          requests.filter((request) => request.status !== "opened").map((request) => (
             <InvestmentRequestCard
               key={request.id}
               request={request}
@@ -1445,6 +1581,17 @@ export default function Investments({
           ))
         )}
       </section>
+
+      {selectedInvestment && (
+        <InvestmentDetails
+          investment={selectedInvestment}
+          payouts={investmentPayouts}
+          payoutsLoading={payoutsLoading}
+          payoutsError={payoutsError}
+          language={language}
+          onClose={() => setSelectedInvestment(null)}
+        />
+      )}
 
       {selectedProduct && (
         <ProductDetails
