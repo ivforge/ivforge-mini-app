@@ -41,7 +41,9 @@ const TEXT = {
     payoutAmount: "Сумма",
     payoutStatus: "Статус выплаты",
     payoutPaid: "Выплачено",
-    payoutUnpaid: "Не выплачено",
+    payoutInProgress: "В процессе",
+    payoutUnpaid: "Ожидает выплаты",
+    payoutWindowNotice: "Выплаты обрабатываются администратором с 20 по 25 число. В этот период статус может отображаться как «В процессе» до подтверждения выплаты.",
     payoutsLoading: "Загружаем график выплат...",
     payoutsError: "Не удалось загрузить график выплат.",
     noPayouts: "График выплат пока не сформирован.",
@@ -124,7 +126,9 @@ const TEXT = {
     payoutAmount: "Amount",
     payoutStatus: "Payout status",
     payoutPaid: "Paid",
-    payoutUnpaid: "Not paid",
+    payoutInProgress: "In progress",
+    payoutUnpaid: "Awaiting payment",
+    payoutWindowNotice: "Payouts are processed by the administrator from the 20th to the 25th. During this period, the status may show In progress until the payout is confirmed.",
     payoutsLoading: "Loading payout schedule...",
     payoutsError: "Unable to load payout schedule.",
     noPayouts: "No payout schedule is available yet.",
@@ -471,16 +475,23 @@ function InvestmentDetails({
             </div>
             {payouts.map((payout) => {
               const paid = payout.status === "paid";
-              const statusColor = paid ? COLORS.accent : "#E7B85B";
+              const inProgress = !paid && Boolean(payout.payment_window_start && payout.payment_window_end);
+              const statusColor = paid ? COLORS.accent : inProgress ? "#E7B85B" : COLORS.muted;
+              const statusLabel = paid ? t.payoutPaid : inProgress ? t.payoutInProgress : t.payoutUnpaid;
               const amount = payout.total_amount && Number(payout.total_amount) > 0 ? payout.total_amount : payout.income_amount;
               return (
                 <div key={payout.id} style={{ display: "grid", gridTemplateColumns: "1.1fr 1fr auto", gap: "8px", alignItems: "center", padding: "12px 10px", borderTop: `1px solid ${COLORS.border}` }}>
                   <span style={{ color: COLORS.text, fontSize: "11px" }}>{formatDate(payout.scheduled_for, language)}</span>
                   <span style={{ color: COLORS.text, fontSize: "11px", fontWeight: 750, overflowWrap: "anywhere" }}>{formatAmount(amount, payout.asset_code)}</span>
-                  <span style={{ color: statusColor, fontSize: "10px", fontWeight: 800, whiteSpace: "nowrap" }}>{paid ? t.payoutPaid : t.payoutUnpaid}</span>
+                  <span style={{ color: statusColor, fontSize: "10px", fontWeight: 800, whiteSpace: "nowrap" }}>{statusLabel}</span>
                 </div>
               );
             })}
+          </div>
+        )}
+        {payouts.some((payout) => payout.status !== "paid" && payout.payment_window_start && payout.payment_window_end) && (
+          <div style={{ marginTop: "10px", padding: "11px 12px", borderRadius: "10px", background: COLORS.cardSecondary, border: `1px solid ${COLORS.border}`, color: COLORS.muted, fontSize: "11px", lineHeight: 1.55 }}>
+            {t.payoutWindowNotice}
           </div>
         )}
       </div>
