@@ -3,7 +3,10 @@ import {
   getInvestmentAdminRequests,
   transitionInvestmentAdminRequest,
   confirmInvestmentAdminPayment,
+  getInvestmentAdminPayouts,
+  confirmInvestmentAdminPayout,
   type InvestmentAdminRequest,
+  type InvestmentAdminPayout,
 } from "../investmentsApi";
 
 type Language = "ru" | "en";
@@ -60,6 +63,27 @@ const ru = {
   confirmationHint: "Обязательно: кратко опишите, как проверено фактическое поступление средств (не менее 3 символов).",
   confirmWarning: "Подтверждайте только после фактической проверки поступления денег. Сумма должна совпадать с заявкой.",
   confirmSuccess: "Поступление подтверждено, вклад открыт",
+  payoutsTitle: "График инвестиционных выплат",
+  payoutsLoading: "Загружаем выплаты…",
+  payoutsEmpty: "Выплат пока нет",
+  payoutDate: "Дата выплаты",
+  payoutType: "Тип выплаты",
+  payoutUser: "Пользователь",
+  payoutInvestment: "Вклад",
+  payoutIncome: "Доход",
+  payoutPrincipal: "Основной капитал",
+  payoutTotal: "К зачислению",
+  payoutPending: "Не выплачено",
+  payoutPaid: "Выплачено",
+  payoutConfirm: "Подтвердить выплату",
+  payoutConfirmTitle: "Подтверждение фактической выплаты",
+  payoutConfirmWarning: "Подтверждайте только после фактического перечисления денег на внутренний баланс IVFORGE.",
+  payoutConfirmNote: "Комментарий к выплате",
+  payoutConfirmHint: "Укажите основание или краткую заметку (не менее 3 символов).",
+  payoutConfirmSuccess: "Выплата зачислена на доступный баланс пользователя",
+  payoutMonthly: "Ежемесячный доход",
+  payoutMaturity: "Возврат капитала и доход",
+  payoutRefresh: "Обновить выплаты",
   save: "Сохранить",
   cancel: "Отмена",
   success: "Статус заявки обновлён",
@@ -110,6 +134,27 @@ const en = {
   confirmationHint: "Required: briefly describe how the actual receipt of funds was verified (at least 3 characters).",
   confirmWarning: "Confirm only after verifying that the funds were actually received. The amount must match the application.",
   confirmSuccess: "Payment confirmed and investment opened",
+  payoutsTitle: "Investment payout schedule",
+  payoutsLoading: "Loading payouts…",
+  payoutsEmpty: "No payouts found",
+  payoutDate: "Payout date",
+  payoutType: "Payout type",
+  payoutUser: "User",
+  payoutInvestment: "Investment",
+  payoutIncome: "Income",
+  payoutPrincipal: "Principal",
+  payoutTotal: "To credit",
+  payoutPending: "Unpaid",
+  payoutPaid: "Paid",
+  payoutConfirm: "Confirm payout",
+  payoutConfirmTitle: "Confirm actual payout",
+  payoutConfirmWarning: "Confirm only after the funds have actually been credited to the user's IVFORGE internal balance.",
+  payoutConfirmNote: "Payout note",
+  payoutConfirmHint: "Enter a reason or short note (at least 3 characters).",
+  payoutConfirmSuccess: "Payout credited to the user's available balance",
+  payoutMonthly: "Monthly income",
+  payoutMaturity: "Principal and income at maturity",
+  payoutRefresh: "Refresh payouts",
   save: "Save",
   cancel: "Cancel",
   success: "Application status updated",
@@ -161,6 +206,22 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [payouts, setPayouts] = useState<InvestmentAdminPayout[]>([]);
+  const [payoutsLoading, setPayoutsLoading] = useState(true);
+  const [selectedPayout, setSelectedPayout] = useState<InvestmentAdminPayout | null>(null);
+  const [payoutConfirmationNote, setPayoutConfirmationNote] = useState("");
+
+  const loadPayouts = useCallback(async () => {
+    setPayoutsLoading(true);
+    try {
+      const result = await getInvestmentAdminPayouts(sessionToken, { page: 1, pageSize: 100, status: "all" });
+      setPayouts(result.payouts);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t.error);
+    } finally {
+      setPayoutsLoading(false);
+    }
+  }, [sessionToken, t.error]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -176,6 +237,7 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
   }, [sessionToken, filter, t.error]);
 
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void loadPayouts(); }, [loadPayouts]);
 
   const visibleRequests = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -270,6 +332,30 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
     }
   }
 
+  async function submitPayoutConfirmation() {
+    if (!selectedPayout) return;
+    if (payoutConfirmationNote.trim().length < 3) {
+      setError(t.required);
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await confirmInvestmentAdminPayout(sessionToken, {
+        payoutId: selectedPayout.id,
+        confirmationNote: payoutConfirmationNote.trim(),
+      });
+      setSuccess(t.payoutConfirmSuccess);
+      setSelectedPayout(null);
+      setPayoutConfirmationNote("");
+      await loadPayouts();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t.error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const styles = `
     .iv-invest-admin{color:#eef2ed;width:100%;display:grid;gap:12px}
     .iv-invest-admin *{box-sizing:border-box}
@@ -304,6 +390,13 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
     .iv-invest-admin-modal-actions button{flex:1}
     .iv-invest-admin-alert{padding:10px;border-radius:10px;background:#2a1b1b;border:1px solid #694141;color:#f0b0b0;font-size:11px}
     .iv-invest-admin-success{padding:10px;border-radius:10px;background:#172318;border:1px solid #405b3a;color:#b5f34d;font-size:11px}
+    .iv-invest-admin-payouts{display:grid;gap:9px;margin-top:12px;padding-top:13px;border-top:1px solid #303a31}
+    .iv-invest-admin-payout-card{background:#101612;border:1px solid #354238;border-radius:13px;padding:12px;display:grid;gap:7px}
+    .iv-invest-admin-payout-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+    .iv-invest-admin-payout-cell{background:#0b100c;border-radius:9px;padding:8px;display:grid;gap:3px;min-width:0}
+    .iv-invest-admin-payout-cell span{font-size:9px;color:#8f9b90}
+    .iv-invest-admin-payout-cell strong{font-size:11px;overflow-wrap:anywhere}
+    .iv-invest-admin-payout-status{font-size:10px;font-weight:800}
     @media(max-width:420px){.iv-invest-admin-actions{display:grid;grid-template-columns:1fr}.iv-invest-admin-actions button{width:100%}}
   `;
   const formatStatus = (status: string) => (t as Record<string, string>)[status] ?? status;
@@ -379,6 +472,68 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
           </article>
         );
       })}
+      <section className="iv-invest-admin-payouts">
+        <div className="iv-invest-admin-head">
+          <h3 className="iv-invest-admin-title">{t.payoutsTitle}</h3>
+          <button type="button" className="iv-invest-admin-btn" onClick={() => void loadPayouts()} disabled={payoutsLoading}>{t.payoutRefresh}</button>
+        </div>
+        {payoutsLoading && payouts.length === 0 && <div className="iv-invest-admin-muted">{t.payoutsLoading}</div>}
+        {!payoutsLoading && payouts.length === 0 && <div className="iv-invest-admin-muted">{t.payoutsEmpty}</div>}
+        {payouts.map((payout) => {
+          const paid = payout.status === "paid";
+          const userName = payout.requester?.name || (payout.requester?.username ? `@${payout.requester.username}` : payout.profile_id);
+          const investmentName = payout.investment?.product_name_snapshot || payout.investment?.reference_code || payout.investment_id;
+          const payoutTypeLabel = payout.payout_type === "maturity" ? t.payoutMaturity : t.payoutMonthly;
+          return (
+            <article className="iv-invest-admin-payout-card" key={payout.id}>
+              <div className="iv-invest-admin-top">
+                <div>
+                  <div className="iv-invest-admin-ref">{payout.reference_code}</div>
+                  <div className="iv-invest-admin-muted">{userName}</div>
+                </div>
+                <span className="iv-invest-admin-payout-status" style={{ color: paid ? "#b5f34d" : "#e7bd60" }}>
+                  {paid ? t.payoutPaid : t.payoutPending}
+                </span>
+              </div>
+              <div className="iv-invest-admin-muted">{investmentName} · {payoutTypeLabel}</div>
+              <div className="iv-invest-admin-payout-grid">
+                <div className="iv-invest-admin-payout-cell"><span>{t.payoutDate}</span><strong>{dateLabel(payout.scheduled_for, language)}</strong></div>
+                <div className="iv-invest-admin-payout-cell"><span>{t.payoutTotal}</span><strong>{amountLabel(payout.total_amount || String(Number(payout.income_amount) + Number(payout.principal_amount)), payout.asset_code, language)}</strong></div>
+                <div className="iv-invest-admin-payout-cell"><span>{t.payoutIncome}</span><strong>{amountLabel(payout.income_amount, payout.asset_code, language)}</strong></div>
+                <div className="iv-invest-admin-payout-cell"><span>{t.payoutPrincipal}</span><strong>{amountLabel(payout.principal_amount, payout.asset_code, language)}</strong></div>
+              </div>
+              {paid && payout.paid_at && <div className="iv-invest-admin-muted">{t.payoutPaid}: {dateLabel(payout.paid_at, language)}</div>}
+              {!paid && (
+                <button type="button" className="iv-invest-admin-btn primary" onClick={() => { setSelectedPayout(payout); setPayoutConfirmationNote(""); setError(""); }}>
+                  {t.payoutConfirm}
+                </button>
+              )}
+            </article>
+          );
+        })}
+      </section>
+      {selectedPayout && (
+        <div className="iv-invest-admin-overlay" role="presentation">
+          <div className="iv-invest-admin-modal" role="dialog" aria-modal="true">
+            <h3 style={{ margin: 0, fontSize: 15 }}>{t.payoutConfirmTitle}</h3>
+            <div className="iv-invest-admin-warning" style={{ marginTop: 12 }}>{t.payoutConfirmWarning}</div>
+            <div className="iv-invest-admin-details" style={{ marginTop: 12 }}>
+              <div className="iv-invest-admin-row"><span>{t.payoutDate}</span><strong>{dateLabel(selectedPayout.scheduled_for, language)}</strong></div>
+              <div className="iv-invest-admin-row"><span>{t.payoutTotal}</span><strong>{amountLabel(selectedPayout.total_amount || String(Number(selectedPayout.income_amount) + Number(selectedPayout.principal_amount)), selectedPayout.asset_code, language)}</strong></div>
+            </div>
+            <label className="iv-invest-admin-label">{t.payoutConfirmNote} *</label>
+            <textarea className="iv-invest-admin-textarea" value={payoutConfirmationNote} onChange={(event) => setPayoutConfirmationNote(event.target.value)} maxLength={500} minLength={3} required />
+            <div className="iv-invest-admin-muted">{t.payoutConfirmHint}</div>
+            {error && <div className="iv-invest-admin-alert" style={{ marginTop: 10 }}>{error}</div>}
+            <div className="iv-invest-admin-modal-actions">
+              <button type="button" className="iv-invest-admin-btn" onClick={() => setSelectedPayout(null)}>{t.cancel}</button>
+              <button type="button" className="iv-invest-admin-btn primary" disabled={busy} onClick={() => void submitPayoutConfirmation()}>
+                {busy ? (language === "ru" ? "Обрабатываем…" : "Processing…") : t.payoutConfirm}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {actionRequest && actionMode && (
         <div className="iv-invest-admin-overlay" role="presentation">
           <div
