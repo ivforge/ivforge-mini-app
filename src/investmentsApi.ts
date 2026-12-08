@@ -483,3 +483,23 @@ export async function transitionInvestmentAdminRequest(
     rejection_reason: request.rejectionReason ?? null,
   });
 }
+
+export interface ConfirmInvestmentAdminPaymentInput {
+  requestId: string;
+  receivedAmount: string;
+  evidenceReference: string;
+  confirmationNote: string;
+}
+
+export async function confirmInvestmentAdminPayment(
+  sessionToken: string,
+  request: ConfirmInvestmentAdminPaymentInput,
+): Promise<Record<string, unknown>> {
+  return requestInvestmentFunction(sessionToken, {
+    action: "admin_confirm_payment",
+    request_id: request.requestId,
+    received_amount: request.receivedAmount,
+    evidence_reference: request.evidenceReference,
+    confirmation_note: request.confirmationNote,
+  });
+}
