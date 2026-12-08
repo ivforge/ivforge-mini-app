@@ -568,3 +568,58 @@ export async function confirmInvestmentAdminPayment(
     confirmation_note: request.confirmationNote,
   });
 }
+
+
+// =========================================================
+// 14. АДМИНИСТРАТИВНОЕ СОЗДАНИЕ ИНДИВИДУАЛЬНОГО ВКЛАДА
+// =========================================================
+
+export interface InvestmentAdminUser {
+  id: string;
+  telegram_id: string | number | null;
+  username: string | null;
+  first_name: string | null;
+  last_name: string | null;
+  member_number: string | number | null;
+  language_code: string | null;
+}
+
+export interface InvestmentAdminUsersResult {
+  users: InvestmentAdminUser[];
+  pagination: InvestmentPagination;
+}
+
+export async function getInvestmentAdminUsers(
+  sessionToken: string,
+  options: { page?: number; pageSize?: number; search?: string } = {},
+): Promise<InvestmentAdminUsersResult> {
+  return requestInvestmentFunction(sessionToken, {
+    action: "admin_list_users",
+    page: options.page ?? 1,
+    page_size: options.pageSize ?? 50,
+    search: options.search ?? "",
+  });
+}
+
+export interface CreateInvestmentAdminInput {
+  target_profile_id: string;
+  product_code: string;
+  asset_code: string;
+  requested_amount: string;
+  monthly_rate_percent: string;
+  payout_mode: string;
+  opened_date: string;
+  maturity_date: string;
+  idempotency_key: string;
+  confirmation_note?: string;
+}
+
+export async function createInvestmentAdmin(
+  sessionToken: string,
+  request: CreateInvestmentAdminInput,
+): Promise<Record<string, unknown>> {
+  return requestInvestmentFunction(sessionToken, {
+    action: "admin_create_investment",
+    ...request,
+  });
+}
