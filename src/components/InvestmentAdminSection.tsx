@@ -303,11 +303,6 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
   const openInvestmentCount = useMemo(() => requests.filter((request) => request.status === "opened").length, [requests]);
   const pendingPayoutCount = useMemo(() => payouts.filter((payout) => payout.status !== "paid").length, [payouts]);
   const paidPayoutCount = useMemo(() => payouts.filter((payout) => payout.status === "paid").length, [payouts]);
-  const visiblePayouts = useMemo(() => payouts.filter((payout) => {
-    if (payoutFilter === "pending") return payout.status !== "paid";
-    if (payoutFilter === "paid") return payout.status === "paid";
-    return true;
-  }), [payouts, payoutFilter]);
   const searchedAllPayouts = useMemo(() => {
     const query = payoutSearch.trim().toLowerCase();
     if (!query) return payouts;
