@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   getInvestmentProducts,
   getMyInvestments,
+  getMyInvestmentRequests,
   createInvestmentRequest,
   createInvestmentOperationKey,
   InvestmentApiError,
@@ -30,6 +31,23 @@ const TEXT = {
   ru: {
     title: "Инвестиции",
     activeTitle: "МОИ АКТИВНЫЕ ВКЛАДЫ",
+    requestsTitle: "МОИ ЗАЯВКИ",
+    noRequests: "У вас пока нет инвестиционных заявок",
+    requestDetails: "Подробнее о заявке",
+    requestDate: "Дата подачи",
+    requestProduct: "Продукт",
+    requestAmount: "Сумма",
+    requestRate: "Ставка",
+    requestFunding: "Способ внесения",
+    requestPayout: "Режим выплат",
+    requestPaymentInfo: "Информация по оплате",
+    requestRejection: "Причина отклонения",
+    statusSubmitted: "На рассмотрении",
+    statusContacted: "Администратор связался",
+    statusAwaitingPayment: "Ожидает оплаты",
+    statusOpened: "Вклад открыт",
+    statusRejected: "Отклонена",
+    statusCancelled: "Отменена",
     productsTitle: "ИНВЕСТИЦИОННЫЕ ПРОДУКТЫ",
     noInvestments: "У вас пока нет открытых вкладов",
     noInvestmentsHint:
@@ -86,6 +104,23 @@ const TEXT = {
   en: {
     title: "Investments",
     activeTitle: "MY ACTIVE INVESTMENTS",
+    requestsTitle: "MY APPLICATIONS",
+    noRequests: "You don't have any investment applications yet",
+    requestDetails: "Application details",
+    requestDate: "Submission date",
+    requestProduct: "Product",
+    requestAmount: "Amount",
+    requestRate: "Rate",
+    requestFunding: "Funding method",
+    requestPayout: "Payout mode",
+    requestPaymentInfo: "Payment information",
+    requestRejection: "Rejection reason",
+    statusSubmitted: "Under review",
+    statusContacted: "Administrator contacted",
+    statusAwaitingPayment: "Awaiting payment",
+    statusOpened: "Investment opened",
+    statusRejected: "Rejected",
+    statusCancelled: "Cancelled",
     productsTitle: "INVESTMENT PRODUCTS",
     noInvestments: "You don't have any active investments yet",
     noInvestmentsHint:
@@ -1043,6 +1078,144 @@ const detailHeadingStyle: React.CSSProperties = {
   marginBottom: "9px",
 };
 
+
+function getRequestStatusLabel(status: string, language: "ru" | "en"): string {
+  const labels: Record<string, { ru: string; en: string }> = {
+    submitted: { ru: "На рассмотрении", en: "Under review" },
+    contacted: { ru: "Администратор связался", en: "Administrator contacted" },
+    awaiting_payment: { ru: "Ожидает оплаты", en: "Awaiting payment" },
+    opened: { ru: "Вклад открыт", en: "Investment opened" },
+    rejected: { ru: "Отклонена", en: "Rejected" },
+    cancelled: { ru: "Отменена", en: "Cancelled" },
+  };
+  return labels[status]?.[language] ?? status;
+}
+
+function getRequestStatusColor(status: string): string {
+  if (status === "opened") return COLORS.accent;
+  if (status === "rejected" || status === "cancelled") return COLORS.danger;
+  if (status === "awaiting_payment" || status === "contacted") return "#E7B85B";
+  return COLORS.muted;
+}
+
+function InvestmentRequestCard({
+  request,
+  language,
+}: {
+  request: import("../investmentsApi").InvestmentRequest;
+  language: "ru" | "en";
+}) {
+  const t = TEXT[language];
+  const ru = language === "ru";
+  const [expanded, setExpanded] = useState(false);
+  const statusColor = getRequestStatusColor(request.status);
+  const date = new Date(request.created_at);
+  const dateLabel = Number.isNaN(date.getTime())
+    ? request.created_at
+    : new Intl.DateTimeFormat(ru ? "ru-RU" : "en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      }).format(date);
+  const payoutLabel = request.payout_mode === "monthly"
+    ? (ru ? "Ежемесячно" : "Monthly")
+    : request.payout_mode === "at_end"
+      ? (ru ? "В конце срока" : "At maturity")
+      : request.payout_mode;
+  const fundingLabel = request.funding_method === "cash"
+    ? (ru ? "Наличными" : "Cash")
+    : request.funding_method === "transfer"
+      ? (ru ? "Перевод" : "Transfer")
+      : request.funding_method;
+
+  const detailRow = (label: string, value: string) => (
+    <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "8px 0" }}>
+      <span style={{ color: COLORS.muted, fontSize: "12px" }}>{label}</span>
+      <span style={{ color: COLORS.text, fontSize: "12px", fontWeight: 700, textAlign: "right" }}>{value}</span>
+    </div>
+  );
+
+  return (
+    <div style={{
+      border: `1px solid ${COLORS.border}`,
+      borderRadius: "15px",
+      background: COLORS.card,
+      padding: "15px",
+      marginBottom: "10px",
+    }}>
+      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "12px" }}>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ color: COLORS.muted, fontSize: "10px", fontWeight: 750, letterSpacing: "0.5px", marginBottom: "7px" }}>
+            {request.reference_code || request.id}
+          </div>
+          <div style={{ color: COLORS.text, fontSize: "15px", fontWeight: 800, marginBottom: "5px" }}>
+            {request.product_name_snapshot}
+          </div>
+          <div style={{ color: COLORS.text, fontSize: "18px", fontWeight: 850 }}>
+            {formatMoney(Number(request.requested_amount), request.asset_code, language)}
+          </div>
+        </div>
+        <span style={{
+          flexShrink: 0,
+          border: `1px solid ${statusColor}55`,
+          borderRadius: "999px",
+          padding: "6px 9px",
+          color: statusColor,
+          background: `${statusColor}12`,
+          fontSize: "10px",
+          fontWeight: 800,
+          textAlign: "center",
+        }}>
+          {getRequestStatusLabel(request.status, language)}
+        </span>
+      </div>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: "10px", marginTop: "13px", paddingTop: "11px", borderTop: `1px solid ${COLORS.border}` }}>
+        <span style={{ color: COLORS.muted, fontSize: "11px" }}>{dateLabel}</span>
+        <button type="button" onClick={() => setExpanded((value) => !value)} style={{
+          border: 0, background: "transparent", color: COLORS.accent, fontSize: "11px", fontWeight: 800, padding: 0,
+        }}>
+          {expanded ? (ru ? "Свернуть" : "Hide") : (ru ? "Подробнее ↓" : "Details ↓")}
+        </button>
+      </div>
+      {expanded && (
+        <div style={{ marginTop: "10px", borderTop: `1px solid ${COLORS.border}`, paddingTop: "8px" }}>
+          {detailRow(t.requestDate, dateLabel)}
+          {detailRow(t.requestProduct, request.product_name_snapshot)}
+          {detailRow(t.requestAmount, formatMoney(Number(request.requested_amount), request.asset_code, language))}
+          {detailRow(t.term, `${request.term_months} ${t.months}`)}
+          {detailRow(t.requestRate, `${Number(request.monthly_rate_percent).toLocaleString(ru ? "ru-RU" : "en-GB")}%`)}
+          {detailRow(t.requestPayout, payoutLabel)}
+          {detailRow(t.requestFunding, fundingLabel)}
+          {request.payment_instructions && (
+            <div style={{ marginTop: "8px", padding: "11px", borderRadius: "10px", background: COLORS.cardSecondary }}>
+              <div style={{ color: COLORS.muted, fontSize: "10px", fontWeight: 800, marginBottom: "6px" }}>{t.requestPaymentInfo}</div>
+              <div style={{ color: COLORS.text, fontSize: "12px", lineHeight: 1.5, whiteSpace: "pre-wrap" }}>{request.payment_instructions}</div>
+            </div>
+          )}
+          {request.rejection_reason && (
+            <div style={{ marginTop: "8px", padding: "11px", borderRadius: "10px", background: "rgba(255,119,119,0.08)" }}>
+              <div style={{ color: COLORS.danger, fontSize: "10px", fontWeight: 800, marginBottom: "6px" }}>{t.requestRejection}</div>
+              <div style={{ color: COLORS.text, fontSize: "12px", lineHeight: 1.5 }}>{request.rejection_reason}</div>
+            </div>
+          )}
+          {request.status !== "opened" && request.status !== "rejected" && request.status !== "cancelled" && (
+            <a
+              href={`https://t.me/ivforge?text=${encodeURIComponent(ru
+                ? `Здравствуйте! Прошу уточнить статус моей инвестиционной заявки № ${request.reference_code || request.id}.`
+                : `Hello! Please update me on my investment application № ${request.reference_code || request.id}.`)}`}
+              target="_blank"
+              rel="noreferrer"
+              style={{ display: "block", marginTop: "12px", textAlign: "center", border: `1px solid ${COLORS.accent}`, borderRadius: "10px", padding: "11px", color: COLORS.accent, textDecoration: "none", fontSize: "12px", fontWeight: 800 }}
+            >
+              {t.contactAdmin}
+            </a>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Investments({
   language,
   sessionToken,
@@ -1051,6 +1224,7 @@ export default function Investments({
 
   const [products, setProducts] = useState<InvestmentProduct[]>([]);
   const [investments, setInvestments] = useState<Investment[]>([]);
+  const [requests, setRequests] = useState<import("../investmentsApi").InvestmentRequest[]>([]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -1074,9 +1248,13 @@ export default function Investments({
     setError(null);
 
     try {
-      const [productsResult, investmentsResult] = await Promise.all([
+      const [productsResult, investmentsResult, requestsResult] = await Promise.all([
         getInvestmentProducts(sessionToken),
         getMyInvestments(sessionToken, {
+          page: 1,
+          pageSize: 50,
+        }),
+        getMyInvestmentRequests(sessionToken, {
           page: 1,
           pageSize: 50,
         }),
@@ -1084,6 +1262,7 @@ export default function Investments({
 
       setProducts(productsResult);
       setInvestments(investmentsResult.investments);
+      setRequests(requestsResult.requests);
       setActiveInvestmentIndex(0);
     } catch (err) {
       console.error("IVFORGE investments loading failed:", err);
@@ -1231,6 +1410,21 @@ export default function Investments({
               </div>
             )}
           </>
+        )}
+      </section>
+
+      <section style={sectionStyle}>
+        <h2 style={sectionTitle}>{t.requestsTitle}</h2>
+        {requests.length === 0 ? (
+          <div style={emptyStyle}>{t.noRequests}</div>
+        ) : (
+          requests.map((request) => (
+            <InvestmentRequestCard
+              key={request.id}
+              request={request}
+              language={language}
+            />
+          ))
         )}
       </section>
 
