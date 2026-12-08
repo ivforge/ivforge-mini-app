@@ -427,3 +427,59 @@ export async function getMyInvestmentPayouts(
 export function createInvestmentOperationKey(): string {
   return crypto.randomUUID();
 }
+
+
+// =========================================================
+// 13. АДМИНИСТРАТИВНЫЕ ИНВЕСТИЦИОННЫЕ ЗАЯВКИ
+// =========================================================
+
+export interface InvestmentAdminRequester {
+  id: string;
+  name: string | null;
+  username: string | null;
+  telegram_id: string | number | null;
+  member_number: string | number | null;
+  language_code: string | null;
+}
+
+export interface InvestmentAdminRequest extends InvestmentRequest {
+  admin_notes: string | null;
+  requester: InvestmentAdminRequester | null;
+}
+
+export interface InvestmentAdminRequestsResult {
+  requests: InvestmentAdminRequest[];
+  pagination: InvestmentPagination;
+}
+
+export async function getInvestmentAdminRequests(
+  sessionToken: string,
+  options: { page?: number; pageSize?: number; status?: string } = {},
+): Promise<InvestmentAdminRequestsResult> {
+  return requestInvestmentFunction(sessionToken, {
+    action: "admin_list_requests",
+    page: options.page ?? 1,
+    page_size: options.pageSize ?? 50,
+    status: options.status ?? "all",
+  });
+}
+
+export async function transitionInvestmentAdminRequest(
+  sessionToken: string,
+  request: {
+    requestId: string;
+    newStatus: "contacted" | "awaiting_payment" | "rejected";
+    paymentInstructions?: string | null;
+    adminNotes?: string | null;
+    rejectionReason?: string | null;
+  },
+): Promise<Record<string, unknown>> {
+  return requestInvestmentFunction(sessionToken, {
+    action: "admin_transition_request",
+    request_id: request.requestId,
+    new_status: request.newStatus,
+    payment_instructions: request.paymentInstructions ?? null,
+    admin_notes: request.adminNotes ?? null,
+    rejection_reason: request.rejectionReason ?? null,
+  });
+}
