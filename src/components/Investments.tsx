@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import {
   getInvestmentProducts,
   getMyInvestments,
+  createInvestmentRequest,
+  createInvestmentOperationKey,
   InvestmentApiError,
 } from "../investmentsApi";
 import type { InvestmentProduct, Investment } from "../investmentsApi";
@@ -52,6 +54,34 @@ const TEXT = {
     productType: "Тип продукта",
     location: "Место оформления",
     unknown: "Не указано",
+    open: "Открыть вклад",
+    applicationTitle: "Заявка на открытие вклада",
+    chooseAsset: "Выберите актив",
+    chooseTerm: "Срок вклада",
+    enterAmount: "Сумма вклада",
+    choosePayout: "Режим выплаты дохода",
+    chooseFunding: "Способ внесения средств",
+    transfer: "Перевод",
+    cash: "Наличными",
+    estimatedMonthly: "Доход за полный месяц",
+    estimatedTotal: "Ориентировочный доход за весь срок",
+    estimatedAtEnd: "Доход будет выплачен в конце срока",
+    minAmount: "Минимальная сумма",
+    submit: "Отправить заявку",
+    submitting: "Отправляем...",
+    close: "Закрыть",
+    amountInvalid: "Введите корректную сумму не ниже минимальной.",
+    selectAll: "Заполните все параметры заявки.",
+    submittedTitle: "Заявка отправлена!",
+    submittedText: "Заявка принята и ожидает рассмотрения администратором.",
+    requestNumber: "Номер заявки",
+    requestStatus: "Статус",
+    pending: "На рассмотрении",
+    contactAdmin: "Связаться с администратором",
+    backToCatalog: "Вернуться к продуктам",
+    submitError: "Не удалось отправить заявку. Попробуйте ещё раз.",
+    cashLocation: "Оформление наличного вклада доступно только в Сыктывкаре.",
+    termsNotice: "Отправка заявки не списывает средства и не открывает вклад. После отправки с вами свяжется администратор.",
   },
   en: {
     title: "Investments",
@@ -80,6 +110,34 @@ const TEXT = {
     productType: "Product type",
     location: "Location",
     unknown: "Not specified",
+    open: "Open investment",
+    applicationTitle: "Investment application",
+    chooseAsset: "Choose asset",
+    chooseTerm: "Investment term",
+    enterAmount: "Investment amount",
+    choosePayout: "Income payout mode",
+    chooseFunding: "Funding method",
+    transfer: "Transfer",
+    cash: "Cash",
+    estimatedMonthly: "Income for a full month",
+    estimatedTotal: "Estimated income for the full term",
+    estimatedAtEnd: "Income will be paid at maturity",
+    minAmount: "Minimum amount",
+    submit: "Submit application",
+    submitting: "Submitting...",
+    close: "Close",
+    amountInvalid: "Enter a valid amount at least equal to the minimum.",
+    selectAll: "Complete all application fields.",
+    submittedTitle: "Application submitted!",
+    submittedText: "Your application has been received and is awaiting administrator review.",
+    requestNumber: "Application number",
+    requestStatus: "Status",
+    pending: "Under review",
+    contactAdmin: "Contact administrator",
+    backToCatalog: "Back to products",
+    submitError: "Unable to submit the application. Please try again.",
+    cashLocation: "Cash investments are available in Syktyvkar only.",
+    termsNotice: "Submitting an application does not debit funds or open an investment. An administrator will contact you.",
   },
 };
 
@@ -344,10 +402,12 @@ function ProductCard({
   product,
   language,
   onSelect,
+  onOpen,
 }: {
   product: InvestmentProduct;
   language: "ru" | "en";
   onSelect: () => void;
+  onOpen: () => void;
 }) {
   const description = getProductDescription(product, language);
   const shortDescription = description.split("\n").filter(Boolean)[0] ||
@@ -434,28 +494,49 @@ function ProductCard({
           <span style={{ color: COLORS.muted, fontSize: "11px", fontWeight: 600 }}>
             {product.min_term_months}–{product.max_term_months} {language === "ru" ? "мес." : "months"}
           </span>
-          <button
-            type="button"
-            onClick={onSelect}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: "8px",
-              border: "1px solid rgba(182,255,0,0.48)",
-              borderRadius: "11px",
-              padding: "10px 14px",
-              background: "rgba(182,255,0,0.09)",
-              color: COLORS.accent,
-              fontSize: "12px",
-              fontWeight: 800,
-              cursor: "pointer",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {language === "ru" ? "Подробнее" : "Details"}
-            <span aria-hidden="true">›</span>
-          </button>
+          <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+            <button
+              type="button"
+              onClick={onSelect}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: "6px",
+                border: `1px solid ${COLORS.border}`,
+                borderRadius: "11px",
+                padding: "10px 12px",
+                background: "rgba(255,255,255,0.025)",
+                color: COLORS.text,
+                fontSize: "11px",
+                fontWeight: 750,
+                cursor: "pointer",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {language === "ru" ? "Подробнее" : "Details"}
+            </button>
+            <button
+              type="button"
+              onClick={onOpen}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                border: "1px solid rgba(182,255,0,0.6)",
+                borderRadius: "11px",
+                padding: "10px 12px",
+                background: COLORS.accent,
+                color: "#10140B",
+                fontSize: "11px",
+                fontWeight: 850,
+                cursor: "pointer",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {TEXT[language].open}
+            </button>
+          </div>
         </div>
       </div>
     </article>
@@ -593,6 +674,327 @@ function ProductDetails({
   );
 }
 
+
+function getAssetPrecision(asset: string): number {
+  const precision: Record<string, number> = {
+    RUB: 2, USD: 2, EUR: 2, USDT: 6, GRAMM: 9, BTC: 8, SOL: 9, ETH: 18,
+  };
+  return precision[asset] ?? 2;
+}
+
+function formatMoney(value: number, asset: string, language: "ru" | "en"): string {
+  return `${new Intl.NumberFormat(language === "ru" ? "ru-RU" : "en-GB", {
+    maximumFractionDigits: getAssetPrecision(asset),
+  }).format(value)} ${asset}`;
+}
+
+function getFundingLabel(method: string, language: "ru" | "en"): string {
+  if (method === "cash") return language === "ru" ? "Наличными" : "Cash";
+  if (method === "transfer") return language === "ru" ? "Перевод" : "Transfer";
+  return method;
+}
+
+function InvestmentApplication({
+  product,
+  language,
+  sessionToken,
+  onClose,
+}: {
+  product: InvestmentProduct;
+  language: "ru" | "en";
+  sessionToken?: string;
+  onClose: () => void;
+}) {
+  const t = TEXT[language];
+  const ru = language === "ru";
+  const isCashProduct = product.code === "cash_fixed";
+  const assets = isCashProduct ? ["RUB"] : product.allowed_assets;
+  const terms = isCashProduct
+    ? [12]
+    : Array.from(
+        { length: Math.max(0, product.max_term_months - product.min_term_months + 1) },
+        (_, index) => product.min_term_months + index,
+      );
+  const payoutModes = isCashProduct ? ["monthly"] : product.allowed_payout_modes;
+  const fundingMethods = isCashProduct ? ["cash"] : product.allowed_funding_methods;
+
+  const [asset, setAsset] = useState(assets[0] || "");
+  const [term, setTerm] = useState(terms[0] || product.min_term_months);
+  const [payoutMode, setPayoutMode] = useState(payoutModes[0] || "");
+  const [fundingMethod, setFundingMethod] = useState(fundingMethods[0] || "");
+  const [amount, setAmount] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [submittedReference, setSubmittedReference] = useState<string | null>(null);
+  const [idempotencyKey, setIdempotencyKey] = useState(
+    () => createInvestmentOperationKey(),
+  );
+
+  const minimum = Number(product.minimum_amounts?.[asset] ?? 0);
+  const cashMinimum = isCashProduct ? Math.max(minimum, 450000) : minimum;
+  const effectiveMinimum = cashMinimum;
+  const normalizedAmount = amount.trim().replace(",", ".");
+  const amountNumber = normalizedAmount ? Number(normalizedAmount) : 0;
+  const rate = getRateValue(product, payoutMode, term);
+  const monthlyIncome = rate !== null && amountNumber > 0
+    ? amountNumber * rate / 100
+    : 0;
+  const estimatedTotal = monthlyIncome * term;
+  const validAmount = Number.isFinite(amountNumber) &&
+    amountNumber >= effectiveMinimum &&
+    new RegExp(`^\\d+(?:\\.\\d{0,${getAssetPrecision(asset)}})?$`).test(normalizedAmount);
+
+  const submit = async () => {
+    if (!sessionToken || !asset || !payoutMode || !fundingMethod || !validAmount) {
+      setError(!validAmount ? t.amountInvalid : t.selectAll);
+      return;
+    }
+
+    setSubmitting(true);
+    setError(null);
+    try {
+      const result = await createInvestmentRequest(sessionToken, {
+        product_code: product.code,
+        asset_code: asset,
+        requested_amount: normalizedAmount,
+        term_months: term,
+        payout_mode: payoutMode,
+        funding_method: fundingMethod,
+        idempotency_key: idempotencyKey,
+      });
+
+      const requestObject = result.request && typeof result.request === "object"
+        ? result.request as Record<string, unknown>
+        : result;
+      const reference = typeof requestObject.reference_code === "string"
+        ? requestObject.reference_code
+        : typeof requestObject.id === "string"
+          ? requestObject.id
+          : null;
+
+      if (!reference) {
+        throw new Error("REQUEST_REFERENCE_MISSING");
+      }
+      setSubmittedReference(reference);
+    } catch (submitError) {
+      console.error("IVFORGE investment application failed:", submitError);
+      setError(
+        submitError instanceof InvestmentApiError
+          ? submitError.message
+          : t.submitError,
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const contactMessage = submittedReference
+    ? (ru
+      ? `Здравствуйте! Я отправил заявку на открытие инвестиционного вклада № ${submittedReference}. Прошу связаться со мной для дальнейшего оформления.`
+      : `Hello! I submitted an investment application № ${submittedReference}. Please contact me to continue.`)
+    : "";
+  const contactUrl = `https://t.me/ivforge?text=${encodeURIComponent(contactMessage)}`;
+
+  const inputStyle: React.CSSProperties = {
+    width: "100%",
+    boxSizing: "border-box",
+    border: `1px solid ${COLORS.border}`,
+    borderRadius: "12px",
+    padding: "13px 14px",
+    background: "#090C09",
+    color: COLORS.text,
+    fontSize: "15px",
+    outline: "none",
+  };
+  const labelStyle: React.CSSProperties = {
+    display: "block",
+    color: COLORS.muted,
+    fontSize: "11px",
+    fontWeight: 700,
+    marginBottom: "8px",
+  };
+  const optionStyle = (selected: boolean): React.CSSProperties => ({
+    border: `1px solid ${selected ? "rgba(182,255,0,0.7)" : COLORS.border}`,
+    borderRadius: "11px",
+    padding: "10px 12px",
+    background: selected ? "rgba(182,255,0,0.09)" : COLORS.cardSecondary,
+    color: selected ? COLORS.accent : COLORS.text,
+    fontSize: "12px",
+    fontWeight: 750,
+    cursor: "pointer",
+  });
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={submittedReference ? t.submittedTitle : t.applicationTitle}
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 10001,
+        display: "flex",
+        alignItems: "flex-end",
+        justifyContent: "center",
+        padding: "10px",
+        background: "rgba(0,0,0,0.82)",
+        backdropFilter: "blur(8px)",
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget && !submitting) onClose();
+      }}
+    >
+      <div style={{
+        width: "100%",
+        maxWidth: "540px",
+        maxHeight: "92vh",
+        overflowY: "auto",
+        boxSizing: "border-box",
+        padding: "20px",
+        border: `1px solid ${COLORS.border}`,
+        borderRadius: "23px 23px 16px 16px",
+        background: "linear-gradient(160deg, #171C17 0%, #090B09 76%)",
+        color: COLORS.text,
+        boxShadow: "0 25px 80px rgba(0,0,0,0.65)",
+      }}>
+        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "12px", marginBottom: "20px" }}>
+          <div>
+            <div style={{ color: COLORS.muted, fontSize: "10px", fontWeight: 800, letterSpacing: "0.9px", marginBottom: "7px" }}>
+              {ru ? "IVFORGE • ИНВЕСТИЦИИ" : "IVFORGE • INVESTMENTS"}
+            </div>
+            <div style={{ fontSize: "20px", fontWeight: 850 }}>{submittedReference ? t.submittedTitle : t.applicationTitle}</div>
+            {!submittedReference && <div style={{ color: COLORS.accent, fontSize: "13px", fontWeight: 750, marginTop: "5px" }}>{getProductName(product, language)}</div>}
+          </div>
+          {!submittedReference && (
+            <button type="button" onClick={onClose} disabled={submitting} aria-label={t.close} style={{ border: `1px solid ${COLORS.border}`, background: "#101410", color: COLORS.text, width: "34px", height: "34px", borderRadius: "50%", fontSize: "20px", cursor: "pointer" }}>×</button>
+          )}
+        </div>
+
+        {submittedReference ? (
+          <div>
+            <div style={{ textAlign: "center", padding: "12px 4px 20px" }}>
+              <div style={{ color: COLORS.accent, fontSize: "42px", lineHeight: 1, marginBottom: "14px" }}>✓</div>
+              <div style={{ color: COLORS.muted, fontSize: "13px", lineHeight: 1.55 }}>{t.submittedText}</div>
+            </div>
+            <div style={{ padding: "15px", border: `1px solid ${COLORS.border}`, borderRadius: "14px", background: COLORS.card }}>
+              <div style={{ color: COLORS.muted, fontSize: "10px", marginBottom: "6px" }}>{t.requestNumber}</div>
+              <div style={{ color: COLORS.accent, fontSize: "17px", fontWeight: 850, overflowWrap: "anywhere" }}>{submittedReference}</div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "15px", gap: "12px" }}>
+                <span style={{ color: COLORS.muted, fontSize: "12px" }}>{t.requestStatus}</span>
+                <span style={{ color: COLORS.accent, fontSize: "12px", fontWeight: 800 }}>● {t.pending}</span>
+              </div>
+            </div>
+            <a href={contactUrl} target="_blank" rel="noreferrer" style={{
+              display: "flex", alignItems: "center", justifyContent: "center",
+              marginTop: "16px", padding: "15px", borderRadius: "13px",
+              background: COLORS.accent, color: "#10140B", fontSize: "13px",
+              fontWeight: 850, textDecoration: "none",
+            }}>{t.contactAdmin}</a>
+            <button type="button" onClick={onClose} style={{
+              width: "100%", marginTop: "10px", padding: "13px",
+              border: `1px solid ${COLORS.border}`, borderRadius: "12px",
+              background: "transparent", color: COLORS.text, fontSize: "12px",
+              fontWeight: 750, cursor: "pointer",
+            }}>{t.backToCatalog}</button>
+          </div>
+        ) : (
+          <>
+            <div style={{ display: "grid", gap: "17px" }}>
+              <div>
+                <label style={labelStyle}>{t.chooseAsset}</label>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                  {assets.map((item) => (
+                    <button type="button" key={item} onClick={() => { setAsset(item); setAmount(""); setError(null); setIdempotencyKey(createInvestmentOperationKey()); }} style={optionStyle(asset === item)}>{item}</button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label style={labelStyle}>{t.chooseTerm}</label>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                  {terms.map((item) => (
+                    <button type="button" key={item} onClick={() => { setTerm(item); setError(null); setIdempotencyKey(createInvestmentOperationKey()); }} style={optionStyle(term === item)}>{item} {t.months}</button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label style={labelStyle}>{t.enterAmount}</label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={amount}
+                  onChange={(event) => { setAmount(event.target.value.replace(/[^\d.,]/g, "")); setError(null); setIdempotencyKey(createInvestmentOperationKey()); }}
+                  placeholder={`${t.minAmount}: ${formatAmount(effectiveMinimum, asset)}`}
+                  style={inputStyle}
+                />
+                <div style={{ color: COLORS.muted, fontSize: "10px", marginTop: "7px" }}>
+                  {t.minAmount}: {formatAmount(effectiveMinimum, asset)}
+                </div>
+              </div>
+
+              <div>
+                <label style={labelStyle}>{t.choosePayout}</label>
+                <div style={{ display: "grid", gap: "8px" }}>
+                  {payoutModes.map((mode) => (
+                    <button type="button" key={mode} onClick={() => { setPayoutMode(mode); setError(null); setIdempotencyKey(createInvestmentOperationKey()); }} style={{ ...optionStyle(payoutMode === mode), textAlign: "left" }}>
+                      {getPayoutModeLabel(mode, language)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label style={labelStyle}>{t.chooseFunding}</label>
+                <div style={{ display: "grid", gap: "8px" }}>
+                  {fundingMethods.map((method) => (
+                    <button type="button" key={method} onClick={() => { setFundingMethod(method); setError(null); setIdempotencyKey(createInvestmentOperationKey()); }} style={{ ...optionStyle(fundingMethod === method), textAlign: "left" }}>
+                      {getFundingLabel(method, language)}
+                    </button>
+                  ))}
+                </div>
+                {isCashProduct && <div style={{ color: COLORS.muted, fontSize: "10px", marginTop: "7px" }}>{t.cashLocation}</div>}
+              </div>
+
+              <div style={{ padding: "15px", borderRadius: "15px", border: "1px solid rgba(182,255,0,0.22)", background: "rgba(182,255,0,0.045)" }}>
+                <div style={{ color: COLORS.muted, fontSize: "10px", fontWeight: 800, letterSpacing: "0.8px", marginBottom: "12px" }}>{ru ? "ПРЕДВАРИТЕЛЬНЫЙ РАСЧЁТ" : "ESTIMATED CALCULATION"}</div>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", marginBottom: "9px" }}>
+                  <span style={{ color: COLORS.muted, fontSize: "11px" }}>{t.rate}</span>
+                  <strong style={{ color: COLORS.accent, fontSize: "13px" }}>{rate === null ? "—" : `${formatRate(rate, language)}%`}</strong>
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", marginBottom: "9px" }}>
+                  <span style={{ color: COLORS.muted, fontSize: "11px" }}>{t.estimatedMonthly}</span>
+                  <strong style={{ color: COLORS.text, fontSize: "12px" }}>{amountNumber > 0 && rate !== null ? formatMoney(monthlyIncome, asset, language) : "—"}</strong>
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: "12px" }}>
+                  <span style={{ color: COLORS.muted, fontSize: "11px" }}>{t.estimatedTotal}</span>
+                  <strong style={{ color: COLORS.text, fontSize: "12px", textAlign: "right" }}>{amountNumber > 0 && rate !== null ? formatMoney(estimatedTotal, asset, language) : "—"}</strong>
+                </div>
+                {payoutMode === "maturity" && <div style={{ color: COLORS.muted, fontSize: "10px", marginTop: "10px" }}>{t.estimatedAtEnd}</div>}
+                {payoutMode === "daily" && <div style={{ color: COLORS.muted, fontSize: "10px", marginTop: "10px" }}>{ru ? "Расчёт ежедневных начислений зависит от фактического количества дней каждого месяца." : "Daily accrual depends on the actual number of days in each month."}</div>}
+              </div>
+
+              <div style={{ color: COLORS.muted, fontSize: "10px", lineHeight: 1.5 }}>{t.termsNotice}</div>
+              {error && <div role="alert" style={{ color: COLORS.danger, fontSize: "12px", lineHeight: 1.4 }}>{error}</div>}
+            </div>
+
+            <div style={{ position: "sticky", bottom: "-20px", margin: "17px -20px -20px", padding: "12px 20px 20px", background: "linear-gradient(180deg, rgba(9,11,9,0.88), #090B09 30%)", borderTop: `1px solid ${COLORS.border}` }}>
+              <button type="button" onClick={() => void submit()} disabled={submitting || !validAmount || !sessionToken || !asset || !payoutMode || !fundingMethod} style={{
+                width: "100%", padding: "15px", border: "none", borderRadius: "13px",
+                background: submitting || !validAmount ? "#53613D" : COLORS.accent,
+                color: "#10140B", fontSize: "13px", fontWeight: 900,
+                cursor: submitting || !validAmount ? "not-allowed" : "pointer",
+                opacity: submitting ? 0.75 : 1,
+              }}>{submitting ? t.submitting : t.submit}</button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 const smallLabel: React.CSSProperties = {
   color: COLORS.muted,
   fontSize: "11px",
@@ -655,6 +1057,7 @@ export default function Investments({
 
   const [activeInvestmentIndex, setActiveInvestmentIndex] = useState(0);
   const [selectedProduct, setSelectedProduct] = useState<InvestmentProduct | null>(null);
+  const [applicationProduct, setApplicationProduct] = useState<InvestmentProduct | null>(null);
 
   const loadData = useCallback(async () => {
     if (!sessionToken) {
@@ -843,6 +1246,7 @@ export default function Investments({
               product={product}
               language={language}
               onSelect={() => setSelectedProduct(product)}
+              onOpen={() => setApplicationProduct(product)}
             />
           ))
         )}
@@ -853,6 +1257,15 @@ export default function Investments({
           product={selectedProduct}
           language={language}
           onClose={() => setSelectedProduct(null)}
+        />
+      )}
+
+      {applicationProduct && (
+        <InvestmentApplication
+          product={applicationProduct}
+          language={language}
+          sessionToken={sessionToken}
+          onClose={() => setApplicationProduct(null)}
         />
       )}
     </div>
