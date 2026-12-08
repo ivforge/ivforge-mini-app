@@ -27,6 +27,7 @@ import { useEffect, useState } from "react";
 // Подключаем компоненты личного кабинета.
 import WalletFlipCard from "../components/WalletFlipCard";
 import AdminPanel from "../components/AdminPanel";
+import Investments from "../components/Investments";
 
 // Функция проверки административных прав вызывается сервером.
 import {
@@ -476,26 +477,16 @@ export default function Dashboard({
 
 
     // -----------------------------------------------
-    // ВРЕМЕННАЯ СТРАНИЦА ИНВЕСТИЦИЙ
+    // РАЗДЕЛ ИНВЕСТИЦИЙ
     // -----------------------------------------------
 
     if (activeTab === "investments") {
-
       return (
         <div className="dashboard-secondary-page">
-
-          <h1 className="dashboard-page-title">
-            {text.investments}
-          </h1>
-
-          <div className="dashboard-placeholder">
-
-            <QuickAccessIcon type="investments" />
-
-            <p>{text.comingSoon}</p>
-
-          </div>
-
+          <Investments
+            language={language}
+            sessionToken={sessionToken}
+          />
         </div>
       );
     }
