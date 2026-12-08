@@ -95,6 +95,17 @@ const ru = {
   payoutMonthly: "Ежемесячный доход",
   payoutMaturity: "Возврат капитала и доход",
   payoutRefresh: "Обновить выплаты",
+  payoutScheduleTab: "Календарь",
+  investmentsCatalogTab: "Вклады",
+  payoutSearch: "Поиск по выплате, вкладу или клиенту",
+  payoutDayEmpty: "На эту дату выплат нет",
+  payoutItems: "выплат",
+  investmentItems: "вкладов",
+  nextPage: "Следующая",
+  previousPage: "Предыдущая",
+  pageLabel: "Страница",
+  noInvestments: "Вклады не найдены",
+  noMatchingPayouts: "По запросу ничего не найдено",
   save: "Сохранить",
   cancel: "Отмена",
   success: "Статус заявки обновлён",
@@ -177,6 +188,17 @@ const en = {
   payoutMonthly: "Monthly income",
   payoutMaturity: "Principal and income at maturity",
   payoutRefresh: "Refresh payouts",
+  payoutScheduleTab: "Schedule",
+  investmentsCatalogTab: "Investments",
+  payoutSearch: "Search payout, investment or client",
+  payoutDayEmpty: "No payouts on this date",
+  payoutItems: "payouts",
+  investmentItems: "investments",
+  nextPage: "Next",
+  previousPage: "Previous",
+  pageLabel: "Page",
+  noInvestments: "No investments found",
+  noMatchingPayouts: "No matching payouts",
   save: "Save",
   cancel: "Cancel",
   success: "Application status updated",
@@ -235,12 +257,26 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
   const [activeSection, setActiveSection] = useState<"applications" | "payouts">("applications");
   const [payoutFilter, setPayoutFilter] = useState<"all" | "pending" | "paid">("pending");
   const [expandedPayout, setExpandedPayout] = useState<string | null>(null);
+  const [payoutView, setPayoutView] = useState<"schedule" | "investments">("schedule");
+  const [payoutSearch, setPayoutSearch] = useState("");
+  const [expandedPayoutDay, setExpandedPayoutDay] = useState<string | null>(null);
+  const [expandedInvestment, setExpandedInvestment] = useState<string | null>(null);
+  const [payoutPage, setPayoutPage] = useState(1);
+  const [investmentPage, setInvestmentPage] = useState(1);
 
   const loadPayouts = useCallback(async () => {
     setPayoutsLoading(true);
     try {
-      const result = await getInvestmentAdminPayouts(sessionToken, { page: 1, pageSize: 100, status: "all" });
-      setPayouts(result.payouts);
+      const pageSize = 100;
+      const allPayouts: InvestmentAdminPayout[] = [];
+      // Fetch the complete schedule in bounded pages so large portfolios are not silently cut off.
+      for (let page = 1; page <= 50; page += 1) {
+        const result = await getInvestmentAdminPayouts(sessionToken, { page, pageSize, status: "all" });
+        const batch = result.payouts ?? [];
+        allPayouts.push(...batch);
+        if (batch.length < pageSize) break;
+      }
+      setPayouts(allPayouts);
     } catch (e) {
       setError(e instanceof Error ? e.message : t.error);
     } finally {
@@ -272,6 +308,59 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
     if (payoutFilter === "paid") return payout.status === "paid";
     return true;
   }), [payouts, payoutFilter]);
+  const searchedAllPayouts = useMemo(() => {
+    const query = payoutSearch.trim().toLowerCase();
+    if (!query) return payouts;
+    return payouts.filter((payout) => [
+      payout.reference_code,
+      payout.investment?.reference_code,
+      payout.investment?.product_name_snapshot,
+      payout.requester?.name,
+      payout.requester?.username,
+      payout.requester?.member_number,
+      payout.profile_id,
+      payout.investment_id,
+    ].some((value) => String(value ?? "").toLowerCase().includes(query)));
+  }, [payouts, payoutSearch]);
+
+  const searchedPayouts = useMemo(() => searchedAllPayouts.filter((payout) => {
+    if (payoutFilter === "pending") return payout.status !== "paid";
+    if (payoutFilter === "paid") return payout.status === "paid";
+    return true;
+  }), [searchedAllPayouts, payoutFilter]);
+
+  const payoutDateGroups = useMemo(() => {
+    const groups = new Map<string, InvestmentAdminPayout[]>();
+    for (const payout of searchedPayouts) {
+      const date = new Date(payout.scheduled_for);
+      const key = Number.isNaN(date.getTime())
+        ? String(payout.scheduled_for).slice(0, 10)
+        : `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+      groups.set(key, [...(groups.get(key) ?? []), payout]);
+    }
+    return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b));
+  }, [searchedPayouts]);
+
+  const investmentGroups = useMemo(() => {
+    const groups = new Map<string, InvestmentAdminPayout[]>();
+    for (const payout of searchedAllPayouts) {
+      groups.set(payout.investment_id, [...(groups.get(payout.investment_id) ?? []), payout]);
+    }
+    return [...groups.entries()].sort(([, a], [, b]) => {
+      const da = new Date(a[0]?.scheduled_for).getTime();
+      const db = new Date(b[0]?.scheduled_for).getTime();
+      return da - db;
+    });
+  }, [searchedAllPayouts]);
+
+  const payoutPageSize = 10;
+  const payoutPageCount = Math.max(1, Math.ceil(payoutDateGroups.length / payoutPageSize));
+  const pagedPayoutDateGroups = payoutDateGroups.slice((payoutPage - 1) * payoutPageSize, payoutPage * payoutPageSize);
+  const investmentPageSize = 20;
+  const investmentPageCount = Math.max(1, Math.ceil(investmentGroups.length / investmentPageSize));
+  const pagedInvestmentGroups = investmentGroups.slice((investmentPage - 1) * investmentPageSize, investmentPage * investmentPageSize);
+
+  useEffect(() => { setPayoutPage(1); setInvestmentPage(1); setExpandedPayoutDay(null); setExpandedInvestment(null); }, [payoutFilter, payoutSearch, payoutView]);
 
   const visibleRequests = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -444,6 +533,18 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
     .iv-invest-admin-payout-brief strong{font-size:14px}
     .iv-invest-admin-payout-brief span{font-size:10px;color:#929d93;text-align:right}
     .iv-invest-admin-payout-toggle{width:100%}
+    .iv-invest-admin-subtabs{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:4px;background:#0b100c;border:1px solid #29312b;border-radius:12px}
+    .iv-invest-admin-subtab{border:0;border-radius:9px;padding:10px 6px;background:transparent;color:#9da89e;font-size:11px;font-weight:800}
+    .iv-invest-admin-subtab.active{background:#263326;color:#c5f76c;box-shadow:inset 0 0 0 1px #a6e94a}
+    .iv-invest-admin-group{border:1px solid #303a31;background:#101612;border-radius:13px;overflow:hidden}
+    .iv-invest-admin-group-head{width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;border:0;background:#151c16;color:#eef2ed;padding:13px}
+    .iv-invest-admin-group-head strong{font-size:12px}
+    .iv-invest-admin-group-head small{display:block;color:#929d93;font-size:10px;margin-top:3px}
+    .iv-invest-admin-group-body{padding:9px;display:grid;gap:8px}
+    .iv-invest-admin-mini-card{border:1px solid #303a31;background:#0d120e;border-radius:11px;padding:10px;display:grid;gap:7px}
+    .iv-invest-admin-pagination{display:flex;align-items:center;justify-content:space-between;gap:8px}
+    .iv-invest-admin-pagination span{font-size:10px;color:#929d93}
+    .iv-invest-admin-search-label{font-size:10px;color:#929d93}
     @media(max-width:420px){.iv-invest-admin-actions{display:grid;grid-template-columns:1fr}.iv-invest-admin-actions button{width:100%}}
   `;
   const formatStatus = (status: string) => (t as Record<string, string>)[status] ?? status;
@@ -539,6 +640,10 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
           <h3 className="iv-invest-admin-title">{t.payoutsTitle}</h3>
           <button type="button" className="iv-invest-admin-btn" onClick={() => void loadPayouts()} disabled={payoutsLoading}>{t.payoutRefresh}</button>
         </div>
+        <div className="iv-invest-admin-subtabs">
+          <button type="button" className={`iv-invest-admin-subtab ${payoutView === "schedule" ? "active" : ""}`} onClick={() => setPayoutView("schedule")}>{t.payoutScheduleTab}</button>
+          <button type="button" className={`iv-invest-admin-subtab ${payoutView === "investments" ? "active" : ""}`} onClick={() => setPayoutView("investments")}>{t.investmentsCatalogTab} ({investmentGroups.length})</button>
+        </div>
         <div className="iv-invest-admin-filters">
           {(["pending", "paid", "all"] as const).map((status) => (
             <button type="button" key={status} className={`iv-invest-admin-filter ${payoutFilter === status ? "active" : ""}`} onClick={() => setPayoutFilter(status)}>
@@ -546,48 +651,107 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
             </button>
           ))}
         </div>
+        <label className="iv-invest-admin-search-label">{t.payoutSearch}</label>
+        <input className="iv-invest-admin-search" value={payoutSearch} onChange={(event) => setPayoutSearch(event.target.value)} placeholder={t.payoutSearch}/>
         {payoutsLoading && payouts.length === 0 && <div className="iv-invest-admin-muted">{t.payoutsLoading}</div>}
-        {!payoutsLoading && visiblePayouts.length === 0 && <div className="iv-admin-empty">{t.payoutsEmpty}</div>}
-        {visiblePayouts.map((payout) => {
-          const paid = payout.status === "paid";
-          const userName = payout.requester?.name || (payout.requester?.username ? `@${payout.requester.username}` : payout.profile_id);
-          const investmentName = payout.investment?.product_name_snapshot || payout.investment?.reference_code || payout.investment_id;
-          const payoutTypeLabel = payout.payout_type === "maturity" ? t.payoutMaturity : t.payoutMonthly;
-          const payoutIsExpanded = expandedPayout === payout.id;
+        {!payoutsLoading && searchedPayouts.length === 0 && <div className="iv-admin-empty">{payoutSearch.trim() ? t.noMatchingPayouts : t.payoutsEmpty}</div>}
+
+        {payoutView === "schedule" && pagedPayoutDateGroups.map(([dateKey, dayPayouts]) => {
+          const dayExpanded = expandedPayoutDay === dateKey || Boolean(payoutSearch.trim());
+          const dayDate = new Date(`${dateKey}T12:00:00`);
+          const dayLabel = Number.isNaN(dayDate.getTime()) ? dateKey : new Intl.DateTimeFormat(language === "ru" ? "ru-RU" : "en-GB", { day: "numeric", month: "long", year: "numeric" }).format(dayDate);
+          const totalsByAsset = new Map<string, number>();
+          dayPayouts.forEach((item) => {
+            totalsByAsset.set(item.asset_code, (totalsByAsset.get(item.asset_code) ?? 0) + Number(item.total_amount || Number(item.income_amount) + Number(item.principal_amount)));
+          });
+          const dayTotalLabel = [...totalsByAsset.entries()].map(([asset, total]) => amountLabel(String(total), asset, language)).join(" · ");
+          const byInvestment = new Map<string, InvestmentAdminPayout[]>();
+          dayPayouts.forEach((item) => byInvestment.set(item.investment_id, [...(byInvestment.get(item.investment_id) ?? []), item]));
           return (
-            <article className="iv-invest-admin-payout-card" key={payout.id}>
-              <div className="iv-invest-admin-top">
-                <div>
-                  <div className="iv-invest-admin-ref">{payout.reference_code}</div>
-                  <div className="iv-invest-admin-muted">{userName}</div>
-                </div>
-                <span className="iv-invest-admin-payout-status" style={{ color: paid ? "#b5f34d" : "#e7bd60" }}>
-                  {paid ? t.payoutPaid : t.payoutPending}
-                </span>
-              </div>
-              <div className="iv-invest-admin-payout-brief">
-                <strong>{amountLabel(payout.total_amount || String(Number(payout.income_amount) + Number(payout.principal_amount)), payout.asset_code, language)}</strong>
-                <span>{dateLabel(payout.scheduled_for, language)}</span>
-              </div>
-              <button type="button" className="iv-invest-admin-btn iv-invest-admin-payout-toggle" onClick={() => setExpandedPayout(payoutIsExpanded ? null : payout.id)}>{payoutIsExpanded ? t.payoutHide : t.payoutDetails}</button>
-              {payoutIsExpanded && <>
-              <div className="iv-invest-admin-muted">{investmentName} · {payoutTypeLabel}</div>
-              <div className="iv-invest-admin-payout-grid">
-                <div className="iv-invest-admin-payout-cell"><span>{t.payoutDate}</span><strong>{dateLabel(payout.scheduled_for, language)}</strong></div>
-                <div className="iv-invest-admin-payout-cell"><span>{t.payoutTotal}</span><strong>{amountLabel(payout.total_amount || String(Number(payout.income_amount) + Number(payout.principal_amount)), payout.asset_code, language)}</strong></div>
-                <div className="iv-invest-admin-payout-cell"><span>{t.payoutIncome}</span><strong>{amountLabel(payout.income_amount, payout.asset_code, language)}</strong></div>
-                <div className="iv-invest-admin-payout-cell"><span>{t.payoutPrincipal}</span><strong>{amountLabel(payout.principal_amount, payout.asset_code, language)}</strong></div>
-              </div>
-              {paid && payout.paid_at && <div className="iv-invest-admin-muted">{t.payoutPaid}: {dateLabel(payout.paid_at, language)}</div>}
-              {!paid && (
-                <button type="button" className="iv-invest-admin-btn primary" onClick={() => { setSelectedPayout(payout); setPayoutConfirmationNote(""); setError(""); }}>
-                  {t.payoutConfirm}
-                </button>
-              )}
-              </>}
+            <article className="iv-invest-admin-group" key={dateKey}>
+              <button type="button" className="iv-invest-admin-group-head" onClick={() => setExpandedPayoutDay(dayExpanded && !payoutSearch.trim() ? null : dateKey)}>
+                <span><strong>{dayLabel}</strong><small>{dayPayouts.length} {t.payoutItems} · {byInvestment.size} {t.investmentItems}</small></span>
+                <span style={{ textAlign: "right" }}><strong>{dayTotalLabel}</strong><small>{dayExpanded ? t.payoutHide : t.payoutDetails}</small></span>
+              </button>
+              {dayExpanded && <div className="iv-invest-admin-group-body">
+                {[...byInvestment.entries()].map(([investmentId, items]) => {
+                  const first = items[0];
+                  const investmentExpanded = expandedInvestment === `${dateKey}:${investmentId}` || Boolean(payoutSearch.trim());
+                  const userName = first.requester?.name || (first.requester?.username ? `@${first.requester.username}` : first.profile_id);
+                  return (
+                    <div className="iv-invest-admin-mini-card" key={`${dateKey}:${investmentId}`}>
+                      <button type="button" className="iv-invest-admin-group-head" style={{ padding: 0, background: "transparent" }} onClick={() => setExpandedInvestment(investmentExpanded && !payoutSearch.trim() ? null : `${dateKey}:${investmentId}`)}>
+                        <span><strong>{first.investment?.reference_code || investmentId}</strong><small>{userName} · {first.investment?.product_name_snapshot || t.product}</small></span>
+                        <span><strong>{items.length}</strong><small>{investmentExpanded ? t.payoutHide : t.payoutDetails}</small></span>
+                      </button>
+                      {investmentExpanded && items.map((payout) => {
+                        const paid = payout.status === "paid";
+                        const payoutTypeLabel = payout.payout_type === "maturity" ? t.payoutMaturity : t.payoutMonthly;
+                        const payoutExpanded = expandedPayout === payout.id;
+                        return (
+                          <div key={payout.id} style={{ borderTop: "1px solid #29312b", paddingTop: 8, display: "grid", gap: 7 }}>
+                            <div className="iv-invest-admin-top">
+                              <div><div className="iv-invest-admin-ref">{payout.reference_code}</div><div className="iv-invest-admin-muted">{payoutTypeLabel}</div></div>
+                              <span className="iv-invest-admin-payout-status" style={{ color: paid ? "#b5f34d" : "#e7bd60" }}>{paid ? t.payoutPaid : t.payoutPending}</span>
+                            </div>
+                            <div className="iv-invest-admin-payout-brief"><strong>{amountLabel(payout.total_amount || String(Number(payout.income_amount) + Number(payout.principal_amount)), payout.asset_code, language)}</strong><span>{dateLabel(payout.scheduled_for, language)}</span></div>
+                            <button type="button" className="iv-invest-admin-btn iv-invest-admin-payout-toggle" onClick={() => setExpandedPayout(payoutExpanded ? null : payout.id)}>{payoutExpanded ? t.payoutHide : t.payoutDetails}</button>
+                            {payoutExpanded && <>
+                              <div className="iv-invest-admin-payout-grid">
+                                <div className="iv-invest-admin-payout-cell"><span>{t.payoutTotal}</span><strong>{amountLabel(payout.total_amount || String(Number(payout.income_amount) + Number(payout.principal_amount)), payout.asset_code, language)}</strong></div>
+                                <div className="iv-invest-admin-payout-cell"><span>{t.payoutIncome}</span><strong>{amountLabel(payout.income_amount, payout.asset_code, language)}</strong></div>
+                                <div className="iv-invest-admin-payout-cell"><span>{t.payoutPrincipal}</span><strong>{amountLabel(payout.principal_amount, payout.asset_code, language)}</strong></div>
+                                <div className="iv-invest-admin-payout-cell"><span>{t.payoutInvestment}</span><strong>{first.investment?.reference_code || investmentId}</strong></div>
+                              </div>
+                              {paid && payout.paid_at && <div className="iv-invest-admin-muted">{t.payoutPaid}: {dateLabel(payout.paid_at, language)}</div>}
+                              {!paid && <button type="button" className="iv-invest-admin-btn primary" onClick={() => { setSelectedPayout(payout); setPayoutConfirmationNote(""); setError(""); }}>{t.payoutConfirm}</button>}
+                            </>}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+              </div>}
             </article>
           );
         })}
+
+        {payoutView === "investments" && pagedInvestmentGroups.map(([investmentId, items]) => {
+          const first = items[0];
+          const isExpanded = expandedInvestment === `catalog:${investmentId}`;
+          const userName = first.requester?.name || (first.requester?.username ? `@${first.requester.username}` : first.profile_id);
+          const pendingForInvestment = items.filter((item) => item.status !== "paid");
+          return (
+            <article className="iv-invest-admin-group" key={investmentId}>
+              <button type="button" className="iv-invest-admin-group-head" onClick={() => setExpandedInvestment(isExpanded ? null : `catalog:${investmentId}`)}>
+                <span><strong>{first.investment?.reference_code || investmentId}</strong><small>{userName} · {first.investment?.product_name_snapshot || t.product}</small></span>
+                <span style={{ textAlign: "right" }}><strong>{pendingForInvestment.length} / {items.length}</strong><small>{t.pendingCount} / {t.payoutItems}</small></span>
+              </button>
+              {isExpanded && <div className="iv-invest-admin-group-body">
+                <div className="iv-invest-admin-muted">{first.investment?.product_name_snapshot || t.product} · {first.investment?.asset_code || first.asset_code}</div>
+                {items.slice().sort((a, b) => new Date(a.scheduled_for).getTime() - new Date(b.scheduled_for).getTime()).map((payout) => {
+                  const paid = payout.status === "paid";
+                  return <div className="iv-invest-admin-mini-card" key={payout.id}>
+                    <div className="iv-invest-admin-top"><div><div className="iv-invest-admin-ref">{payout.reference_code}</div><div className="iv-invest-admin-muted">{dateLabel(payout.scheduled_for, language)}</div></div><span className="iv-invest-admin-payout-status" style={{ color: paid ? "#b5f34d" : "#e7bd60" }}>{paid ? t.payoutPaid : t.payoutPending}</span></div>
+                    <div className="iv-invest-admin-payout-brief"><strong>{amountLabel(payout.total_amount || String(Number(payout.income_amount) + Number(payout.principal_amount)), payout.asset_code, language)}</strong><span>{payout.payout_type === "maturity" ? t.payoutMaturity : t.payoutMonthly}</span></div>
+                    {!paid && <button type="button" className="iv-invest-admin-btn primary" onClick={() => { setSelectedPayout(payout); setPayoutConfirmationNote(""); setError(""); }}>{t.payoutConfirm}</button>}
+                  </div>;
+                })}
+              </div>}
+            </article>
+          );
+        })}
+        {payoutView === "schedule" && payoutPageCount > 1 && <div className="iv-invest-admin-pagination">
+          <button type="button" className="iv-invest-admin-btn" disabled={payoutPage <= 1} onClick={() => setPayoutPage((page) => page - 1)}>{t.previousPage}</button>
+          <span>{t.pageLabel} {payoutPage} / {payoutPageCount}</span>
+          <button type="button" className="iv-invest-admin-btn" disabled={payoutPage >= payoutPageCount} onClick={() => setPayoutPage((page) => page + 1)}>{t.nextPage}</button>
+        </div>}
+        {payoutView === "investments" && investmentPageCount > 1 && <div className="iv-invest-admin-pagination">
+          <button type="button" className="iv-invest-admin-btn" disabled={investmentPage <= 1} onClick={() => setInvestmentPage((page) => page - 1)}>{t.previousPage}</button>
+          <span>{t.pageLabel} {investmentPage} / {investmentPageCount}</span>
+          <button type="button" className="iv-invest-admin-btn" disabled={investmentPage >= investmentPageCount} onClick={() => setInvestmentPage((page) => page + 1)}>{t.nextPage}</button>
+        </div>}
       </section>}
       {selectedPayout && (
         <div className="iv-invest-admin-overlay" role="presentation">
