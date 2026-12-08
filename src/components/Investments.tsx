@@ -171,20 +171,6 @@ function getStatusColor(status: string): string {
   return COLORS.danger;
 }
 
-function formatOption(value: string): string {
-  const labels: Record<string, string> = {
-    monthly: "Ежемесячно",
-    maturity: "В конце срока",
-    daily: "Ежедневно",
-    transfer: "Перевод",
-    cash: "Наличные",
-    bank: "Банковский перевод",
-    crypto: "Криптовалютный перевод",
-  };
-
-  return labels[value] || value;
-}
-
 function InvestmentCard({
   investment,
   language,
@@ -352,16 +338,6 @@ function getPayoutModeLabel(mode: string, language: "ru" | "en"): string {
     daily: { ru: "Ежедневно", en: "Daily" },
   };
   return labels[mode]?.[language] || mode;
-}
-
-function getFundingMethodLabel(method: string, language: "ru" | "en"): string {
-  const labels: Record<string, { ru: string; en: string }> = {
-    transfer: { ru: "Перевод", en: "Bank transfer" },
-    cash: { ru: "Наличные", en: "Cash" },
-    bank: { ru: "Банковский перевод", en: "Bank transfer" },
-    crypto: { ru: "Криптовалютный перевод", en: "Crypto transfer" },
-  };
-  return labels[method]?.[language] || method;
 }
 
 function ProductCard({
@@ -635,19 +611,6 @@ const smallValue: React.CSSProperties = {
   fontSize: "12px",
   fontWeight: 600,
   lineHeight: 1.4,
-};
-
-const productInfoGrid: React.CSSProperties = {
-  display: "grid",
-  gridTemplateColumns: "1fr 1fr",
-  gap: "16px",
-};
-
-const tagContainer: React.CSSProperties = {
-  display: "flex",
-  flexWrap: "wrap",
-  gap: "7px",
-  marginTop: "8px",
 };
 
 const tagStyle: React.CSSProperties = {
