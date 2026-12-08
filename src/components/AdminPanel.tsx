@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import InvestmentAdminSection from "./InvestmentAdminSection";
 import {
   adjustWalletAdminBalance,
   createWalletOperationKey,
@@ -30,7 +31,7 @@ import {
 // ============================================================
 
 type Language = "ru" | "en";
-type AdminSection = "requests" | "members" | "audit" | "database";
+type AdminSection = "requests" | "investments" | "members" | "audit" | "database";
 type AdjustmentOperation = "credit" | "debit";
 
 interface AdminPanelProps {
@@ -59,6 +60,7 @@ const COPY = {
     subtitle: "Центр управления IVFORGE",
     back: "Назад",
     requests: "Заявки",
+    investments: "Инвестиции",
     members: "Участники",
     audit: "Журнал",
     database: "База данных",
@@ -147,6 +149,7 @@ const COPY = {
     subtitle: "IVFORGE Control Center",
     back: "Back",
     requests: "Requests",
+    investments: "Investments",
     members: "Members",
     audit: "Audit log",
     database: "Database",
@@ -665,7 +668,7 @@ export default function AdminPanel({
     .iv-admin-role{border:1px solid #536a3e;background:#18231a;color:#b5f34d;border-radius:999px;padding:7px 10px;font-size:10px;font-weight:800;letter-spacing:.08em;white-space:nowrap}
     .iv-admin-back,.iv-admin-refresh,.iv-admin-tab,.iv-admin-button,.iv-admin-pagebtn{border:1px solid #333c34;background:#151916;color:#e8eee8;border-radius:12px;padding:10px 12px;font-weight:650;font-size:13px;cursor:pointer}
     .iv-admin-back{margin-bottom:14px}
-    .iv-admin-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-bottom:16px}
+    .iv-admin-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin-bottom:16px}
     .iv-admin-tab{padding:12px 6px;font-size:12px;color:#aab4aa}
     .iv-admin-tab.active{border-color:#a6e94a;color:#c5f76c;background:#182119;box-shadow:inset 0 0 0 1px rgba(181,243,77,.12)}
     .iv-admin-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
@@ -757,6 +760,9 @@ export default function AdminPanel({
         <button type="button" className={`iv-admin-tab ${section === "requests" ? "active" : ""}`} onClick={() => { setSection("requests"); setSelectedMember(null); setErrorMessage(""); }}>
           {text.requests}
         </button>
+        <button type="button" className={`iv-admin-tab ${section === "investments" ? "active" : ""}`} onClick={() => { setSection("investments"); setSelectedMember(null); setErrorMessage(""); }}>
+          {text.investments}
+        </button>
         <button type="button" className={`iv-admin-tab ${section === "members" ? "active" : ""}`} onClick={() => { setSection("members"); setSelectedMember(null); setErrorMessage(""); }}>
           {text.members}
         </button>
@@ -822,6 +828,10 @@ export default function AdminPanel({
             );
           })}
         </>
+      )}
+
+      {section === "investments" && (
+        <InvestmentAdminSection sessionToken={sessionToken} language={language} />
       )}
 
       {section === "members" && !selectedMember && (
