@@ -5,8 +5,14 @@ import {
   confirmInvestmentAdminPayment,
   getInvestmentAdminPayouts,
   confirmInvestmentAdminPayout,
+  getInvestmentAdminUsers,
+  getInvestmentProducts,
+  createInvestmentAdmin,
+  createInvestmentOperationKey,
   type InvestmentAdminRequest,
   type InvestmentAdminPayout,
+  type InvestmentAdminUser,
+  type InvestmentProduct,
 } from "../investmentsApi";
 
 type Language = "ru" | "en";
@@ -123,6 +129,26 @@ const ru = {
   cash: "Наличными",
   transfer: "Перевод",
   other: "Другой способ",
+  createTab: "Создать вклад",
+  createTitle: "Создание индивидуального вклада",
+  findMember: "Найти участника по имени, Telegram или номеру",
+  chooseMember: "Выберите участника",
+  noMembers: "Участники не найдены",
+  chooseProduct: "Инвестиционный продукт",
+  chooseAsset: "Валюта",
+  choosePayoutMode: "Режим выплат",
+  principalAmount: "Сумма вклада",
+  monthlyRate: "Индивидуальная ставка в месяц, %",
+  openedDate: "Дата начала вклада",
+  maturityDate: "Дата окончания вклада",
+  autoSchedule: "График выплат и суммы будут рассчитаны автоматически по действующим правилам IVFORGE.",
+  createInvestment: "Создать вклад и зачислить средства",
+  createWarning: "Создание сразу увеличит общий и замороженный баланс пользователя на сумму вклада. Используйте только после подтверждения фактического поступления средств.",
+  createdSuccess: "Индивидуальный вклад создан, баланс и график выплат обновлены.",
+  calculatedTerm: "Расчётный срок",
+  months: "мес.",
+  loadingMembers: "Загружаем участников…",
+  loadingProducts: "Загружаем продукты…",
 };
 const en = {
   title: "Investments",
@@ -216,6 +242,26 @@ const en = {
   cash: "Cash",
   transfer: "Transfer",
   other: "Other",
+  createTab: "Create investment",
+  createTitle: "Create individual investment",
+  findMember: "Find member by name, Telegram or member number",
+  chooseMember: "Select a member",
+  noMembers: "No members found",
+  chooseProduct: "Investment product",
+  chooseAsset: "Asset",
+  choosePayoutMode: "Payout mode",
+  principalAmount: "Investment amount",
+  monthlyRate: "Individual monthly rate, %",
+  openedDate: "Investment start date",
+  maturityDate: "Investment end date",
+  autoSchedule: "Payout dates and amounts will be calculated automatically using the existing IVFORGE rules.",
+  createInvestment: "Create investment and credit funds",
+  createWarning: "Creation immediately increases the user's total and frozen balances by the investment amount. Use only after confirming actual receipt of funds.",
+  createdSuccess: "Individual investment created; balance and payout schedule updated.",
+  calculatedTerm: "Calculated term",
+  months: "months",
+  loadingMembers: "Loading members…",
+  loadingProducts: "Loading products…",
 };
 
 type ActionMode = "contacted" | "awaiting_payment" | "rejected" | "confirm_payment" | null;
@@ -230,6 +276,21 @@ function dateLabel(value: string, language: Language) {
 function amountLabel(value: string, asset: string, language: Language) {
   const number = Number(value);
   return `${Number.isFinite(number) ? number.toLocaleString(language === "ru" ? "ru-RU" : "en-GB", { maximumFractionDigits: 8 }) : value} ${asset}`;
+}
+
+function completedCalendarMonths(start: string, end: string): number | null {
+  if (!start || !end) return null;
+  const a = new Date(`${start}T00:00:00Z`);
+  const b = new Date(`${end}T00:00:00Z`);
+  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime()) || b <= a) return null;
+  const firstWindow = new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth(), 20));
+  if (firstWindow <= a) firstWindow.setUTCMonth(firstWindow.getUTCMonth() + 1);
+  const finalBoundary = new Date(Date.UTC(b.getUTCFullYear(), b.getUTCMonth(), 20));
+  if (finalBoundary >= b) finalBoundary.setUTCMonth(finalBoundary.getUTCMonth() - 1);
+  const months = (finalBoundary.getUTCFullYear() - firstWindow.getUTCFullYear()) * 12
+    + finalBoundary.getUTCMonth() - firstWindow.getUTCMonth() + 1
+    + (a.getUTCDate() === 20 ? 1 : 0);
+  return months > 0 ? months : null;
 }
 
 export default function InvestmentAdminSection({ sessionToken, language }: { sessionToken: string; language: Language }) {
@@ -254,7 +315,7 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
   const [payoutsLoading, setPayoutsLoading] = useState(true);
   const [selectedPayout, setSelectedPayout] = useState<InvestmentAdminPayout | null>(null);
   const [payoutConfirmationNote, setPayoutConfirmationNote] = useState("");
-  const [activeSection, setActiveSection] = useState<"applications" | "payouts">("applications");
+  const [activeSection, setActiveSection] = useState<"applications" | "payouts" | "create">("applications");
   const [payoutFilter, setPayoutFilter] = useState<"all" | "pending" | "paid">("pending");
   const [expandedPayout, setExpandedPayout] = useState<string | null>(null);
   const [payoutView, setPayoutView] = useState<"schedule" | "investments">("schedule");
@@ -263,6 +324,46 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
   const [expandedInvestment, setExpandedInvestment] = useState<string | null>(null);
   const [payoutPage, setPayoutPage] = useState(1);
   const [investmentPage, setInvestmentPage] = useState(1);
+  const [adminUsers, setAdminUsers] = useState<InvestmentAdminUser[]>([]);
+  const [adminUsersLoading, setAdminUsersLoading] = useState(false);
+  const [memberSearch, setMemberSearch] = useState("");
+  const [selectedMemberId, setSelectedMemberId] = useState("");
+  const [adminProducts, setAdminProducts] = useState<InvestmentProduct[]>([]);
+  const [adminProductsLoading, setAdminProductsLoading] = useState(false);
+  const [selectedProductCode, setSelectedProductCode] = useState("");
+  const [selectedAssetCode, setSelectedAssetCode] = useState("");
+  const [selectedPayoutMode, setSelectedPayoutMode] = useState("");
+  const [individualAmount, setIndividualAmount] = useState("");
+  const [individualRate, setIndividualRate] = useState("");
+  const [individualOpenedDate, setIndividualOpenedDate] = useState("");
+  const [individualMaturityDate, setIndividualMaturityDate] = useState("");
+
+  const loadAdminUsers = useCallback(async (query: string) => {
+    setAdminUsersLoading(true);
+    try {
+      const result = await getInvestmentAdminUsers(sessionToken, { page: 1, pageSize: 50, search: query });
+      setAdminUsers(result.users ?? []);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t.error);
+    } finally {
+      setAdminUsersLoading(false);
+    }
+  }, [sessionToken, t.error]);
+
+  const loadAdminProducts = useCallback(async () => {
+    setAdminProductsLoading(true);
+    try {
+      const result = await getInvestmentProducts(sessionToken);
+      setAdminProducts(result);
+      if (result.length > 0) {
+        setSelectedProductCode((current) => current || result[0].code);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t.error);
+    } finally {
+      setAdminProductsLoading(false);
+    }
+  }, [sessionToken, t.error]);
 
   const loadPayouts = useCallback(async () => {
     setPayoutsLoading(true);
@@ -299,6 +400,44 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { void loadPayouts(); }, [loadPayouts]);
+  useEffect(() => {
+    if (activeSection !== "create") return;
+    void loadAdminProducts();
+  }, [activeSection, loadAdminProducts]);
+
+  useEffect(() => {
+    if (activeSection !== "create") return;
+    const handle = window.setTimeout(() => { void loadAdminUsers(memberSearch); }, 250);
+    return () => window.clearTimeout(handle);
+  }, [activeSection, memberSearch, loadAdminUsers]);
+
+  const selectedAdminProduct = useMemo(
+    () => adminProducts.find((product) => product.code === selectedProductCode) ?? null,
+    [adminProducts, selectedProductCode],
+  );
+  const calculatedIndividualTerm = useMemo(
+    () => completedCalendarMonths(individualOpenedDate, individualMaturityDate),
+    [individualOpenedDate, individualMaturityDate],
+  );
+
+  useEffect(() => {
+    if (!selectedAdminProduct) return;
+    const modes = selectedAdminProduct.allowed_payout_modes ?? [];
+    const nextMode = modes.includes(selectedPayoutMode)
+      ? selectedPayoutMode
+      : modes.includes("monthly") ? "monthly" : (modes[0] ?? "");
+    if (nextMode !== selectedPayoutMode) setSelectedPayoutMode(nextMode);
+    const assets = selectedAdminProduct.allowed_assets ?? [];
+    if (!assets.includes(selectedAssetCode)) setSelectedAssetCode(assets[0] ?? "");
+  }, [selectedAdminProduct, selectedPayoutMode, selectedAssetCode]);
+
+  useEffect(() => {
+    if (!selectedAdminProduct || !selectedPayoutMode) return;
+    const base = Number(selectedAdminProduct.base_rates_by_payout_mode?.[selectedPayoutMode] ?? 0);
+    const step = Number(selectedAdminProduct.rate_step_percent ?? 0);
+    const term = selectedAdminProduct.min_term_months;
+    if (base > 0) setIndividualRate((base + step * Math.max(0, term - 6)).toString());
+  }, [selectedAdminProduct, selectedPayoutMode]);
 
   const openInvestmentCount = useMemo(() => requests.filter((request) => request.status === "opened").length, [requests]);
   const pendingPayoutCount = useMemo(() => payouts.filter((payout) => payout.status !== "paid").length, [payouts]);
@@ -450,6 +589,53 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
     }
   }
 
+  async function submitIndividualInvestment() {
+    if (!selectedMemberId || !selectedAdminProduct || !selectedAssetCode || !selectedPayoutMode
+      || !individualAmount.trim() || !individualRate.trim() || !individualOpenedDate || !individualMaturityDate) {
+      setError(t.required);
+      return;
+    }
+    if (calculatedIndividualTerm === null || calculatedIndividualTerm < selectedAdminProduct.min_term_months
+      || calculatedIndividualTerm > selectedAdminProduct.max_term_months) {
+      setError(`${t.calculatedTerm}: ${selectedAdminProduct.min_term_months}–${selectedAdminProduct.max_term_months} ${t.months}`);
+      return;
+    }
+    if (!/^(?:0|[1-9]\d*)(?:[.,]\d+)?$/.test(individualAmount.trim()) || Number(individualAmount.replace(",", ".")) <= 0) {
+      setError(t.required);
+      return;
+    }
+    if (!/^(?:0|[1-9]\d{0,2})(?:[.,]\d{1,6})?$/.test(individualRate.trim()) || Number(individualRate.replace(",", ".")) <= 0 || Number(individualRate.replace(",", ".")) > 100) {
+      setError(t.required);
+      return;
+    }
+
+    setBusy(true);
+    setError("");
+    try {
+      await createInvestmentAdmin(sessionToken, {
+        target_profile_id: selectedMemberId,
+        product_code: selectedAdminProduct.code,
+        asset_code: selectedAssetCode,
+        requested_amount: individualAmount.trim().replace(",", "."),
+        monthly_rate_percent: individualRate.trim().replace(",", "."),
+        payout_mode: selectedPayoutMode,
+        opened_date: individualOpenedDate,
+        maturity_date: individualMaturityDate,
+        idempotency_key: createInvestmentOperationKey(),
+        confirmation_note: "Индивидуальный вклад создан администратором IVFORGE.",
+      });
+      setSuccess(t.createdSuccess);
+      setIndividualAmount("");
+      setIndividualOpenedDate("");
+      setIndividualMaturityDate("");
+      await Promise.all([load(), loadPayouts()]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t.error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function submitPayoutConfirmation() {
     if (!selectedPayout) return;
     if (payoutConfirmationNote.trim().length < 3) {
@@ -521,7 +707,7 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
     .iv-invest-admin-summary-card strong{font-size:18px;color:#b5f34d}
     .iv-invest-admin-summary-card span{font-size:9px;color:#929d93;overflow-wrap:anywhere}
     .iv-invest-admin-summary-card.static{cursor:default}
-    .iv-invest-admin-tabs{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:4px;background:#0b100c;border:1px solid #29312b;border-radius:12px}
+    .iv-invest-admin-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:4px;background:#0b100c;border:1px solid #29312b;border-radius:12px}
     .iv-invest-admin-tab{border:0;border-radius:9px;padding:10px;background:transparent;color:#9da89e;font-size:12px;font-weight:800}
     .iv-invest-admin-tab.active{background:#b5f34d;color:#10150d}
     .iv-invest-admin-payout-brief{display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -551,7 +737,7 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
       <style>{styles}</style>
       <div className="iv-invest-admin-head">
         <h2 className="iv-invest-admin-title">{t.title}</h2>
-        <button type="button" className="iv-invest-admin-btn" onClick={() => { if (activeSection === "payouts") void loadPayouts(); else void load(); }} disabled={activeSection === "payouts" ? payoutsLoading : loading}>{t.refresh}</button>
+        <button type="button" className="iv-invest-admin-btn" onClick={() => { if (activeSection === "payouts") void loadPayouts(); else if (activeSection === "create") { void loadAdminProducts(); void loadAdminUsers(memberSearch); } else void load(); }} disabled={activeSection === "payouts" ? payoutsLoading : activeSection === "create" ? (adminUsersLoading || adminProductsLoading) : loading}>{t.refresh}</button>
       </div>
       {error && !actionRequest && !selectedPayout && <div className="iv-invest-admin-alert">{error}</div>}
       {success && <div className="iv-invest-admin-success">{success}</div>}
@@ -567,6 +753,7 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
       <div className="iv-invest-admin-tabs">
         <button type="button" className={`iv-invest-admin-tab ${activeSection === "applications" ? "active" : ""}`} onClick={() => setActiveSection("applications")}>{t.applicationsTab}</button>
         <button type="button" className={`iv-invest-admin-tab ${activeSection === "payouts" ? "active" : ""}`} onClick={() => setActiveSection("payouts")}>{t.payoutsTab}</button>
+        <button type="button" className={`iv-invest-admin-tab ${activeSection === "create" ? "active" : ""}`} onClick={() => setActiveSection("create")}>{t.createTab}</button>
       </div>
       {activeSection === "applications" && <>
       <input className="iv-invest-admin-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t.search}/>
@@ -630,6 +817,61 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
         );
       })}
       </>}
+      {activeSection === "create" && <section className="iv-invest-admin-payouts">
+        <h3 style={{ margin: 0, fontSize: 14 }}>{t.createTitle}</h3>
+        <div className="iv-invest-admin-muted">{t.createWarning}</div>
+        <label className="iv-invest-admin-label">{t.findMember}</label>
+        <input className="iv-invest-admin-input" value={memberSearch} onChange={(event) => { setSelectedMemberId(""); setMemberSearch(event.target.value); }} placeholder={t.findMember}/>
+        <label className="iv-invest-admin-label">{t.chooseMember}</label>
+        <select className="iv-invest-admin-input" value={selectedMemberId} onChange={(event) => setSelectedMemberId(event.target.value)}>
+          <option value="">{adminUsersLoading ? t.loadingMembers : t.chooseMember}</option>
+          {adminUsers.map((user) => {
+            const fullName = [user.first_name, user.last_name].filter(Boolean).join(" ");
+            const label = [fullName || user.username || String(user.telegram_id ?? user.id), user.username ? `@${String(user.username).replace(/^@/, "")}` : null, user.member_number ? `№${user.member_number}` : null, user.telegram_id ? `ID ${user.telegram_id}` : null].filter(Boolean).join(" · ");
+            return <option key={user.id} value={user.id}>{label}</option>;
+          })}
+        </select>
+        {!adminUsersLoading && adminUsers.length === 0 && <div className="iv-invest-admin-muted">{t.noMembers}</div>}
+
+        <label className="iv-invest-admin-label">{t.chooseProduct}</label>
+        <select className="iv-invest-admin-input" value={selectedProductCode} onChange={(event) => setSelectedProductCode(event.target.value)} disabled={adminProductsLoading || adminProducts.length === 0}>
+          <option value="">{adminProductsLoading ? t.loadingProducts : t.chooseProduct}</option>
+          {adminProducts.map((product) => <option key={product.code} value={product.code}>{language === "ru" ? product.name_ru : product.name_en}</option>)}
+        </select>
+        <div>
+          <label className="iv-invest-admin-label">{t.chooseAsset}</label>
+          <select className="iv-invest-admin-input" value={selectedAssetCode} onChange={(event) => setSelectedAssetCode(event.target.value)} disabled={!selectedAdminProduct}>
+            {(selectedAdminProduct?.allowed_assets ?? []).map((asset) => <option key={asset} value={asset}>{asset}</option>)}
+          </select>
+        </div>
+        <div className="iv-invest-admin-payout-grid">
+          <div>
+            <label className="iv-invest-admin-label">{t.principalAmount}</label>
+            <input className="iv-invest-admin-input" inputMode="decimal" value={individualAmount} onChange={(event) => setIndividualAmount(event.target.value)} placeholder={`0 ${selectedAssetCode}`}/>
+          </div>
+          <div>
+            <label className="iv-invest-admin-label">{t.monthlyRate}</label>
+            <input className="iv-invest-admin-input" inputMode="decimal" value={individualRate} onChange={(event) => setIndividualRate(event.target.value)} placeholder="4"/>
+          </div>
+        </div>
+        <div className="iv-invest-admin-payout-grid">
+          <div>
+            <label className="iv-invest-admin-label">{t.openedDate}</label>
+            <input className="iv-invest-admin-input" type="date" value={individualOpenedDate} onChange={(event) => setIndividualOpenedDate(event.target.value)}/>
+          </div>
+          <div>
+            <label className="iv-invest-admin-label">{t.maturityDate}</label>
+            <input className="iv-invest-admin-input" type="date" value={individualMaturityDate} min={individualOpenedDate || undefined} onChange={(event) => setIndividualMaturityDate(event.target.value)}/>
+          </div>
+        </div>
+        {calculatedIndividualTerm !== null && <div className="iv-invest-admin-muted">{t.calculatedTerm}: {calculatedIndividualTerm} {t.months}</div>}
+        <div className="iv-invest-admin-success">{t.autoSchedule}</div>
+        {error && <div className="iv-invest-admin-alert">{error}</div>}
+        <button type="button" className="iv-invest-admin-btn primary" disabled={busy || adminProductsLoading || adminUsersLoading} onClick={() => void submitIndividualInvestment()}>
+          {busy ? (language === "ru" ? "Создаём…" : "Creating…") : t.createInvestment}
+        </button>
+      </section>}
+
       {activeSection === "payouts" && <section className="iv-invest-admin-payouts">
         <div className="iv-invest-admin-head">
           <h3 className="iv-invest-admin-title">{t.payoutsTitle}</h3>
