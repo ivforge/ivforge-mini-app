@@ -256,7 +256,7 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
     setError("");
     setClickDebug(language === "ru" ? "Поля проверены. Отправляю запрос в Supabase…" : "Fields validated. Sending request to Supabase…");
     try {
-      const result = await confirmInvestmentAdminPayment(sessionToken, {
+      await confirmInvestmentAdminPayment(sessionToken, {
         requestId: actionRequest.id,
         receivedAmount: amount,
         evidenceReference: evidenceReference.trim(),
