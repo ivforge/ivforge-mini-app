@@ -591,10 +591,140 @@ export default function Dashboard({
           </button>
         )}
 
-        <div className="dashboard-placeholder">
-          <NavigationIcon type="profile" />
-          <p>{text.comingSoon}</p>
-        </div>
+        {/* ЛИЧНЫЕ ДАННЫЕ */}
+        <section
+          aria-labelledby="profile-details-title"
+          style={{
+            width: "100%",
+            boxSizing: "border-box",
+            padding: "18px",
+            marginBottom: "14px",
+            color: "#EEF2ED",
+            background: "#090B09",
+            border: "1px solid #292D29",
+            borderRadius: "18px",
+          }}
+        >
+          <h2
+            id="profile-details-title"
+            style={{
+              margin: "0 0 16px",
+              color: "#F1F4EF",
+              fontSize: "16px",
+              fontWeight: 750,
+            }}
+          >
+            {language === "ru" ? "Личные данные" : "Personal details"}
+          </h2>
+
+          <div style={{ display: "grid", gap: "14px" }}>
+            <div>
+              <div style={{ color: "#8E9890", fontSize: "11px", marginBottom: "5px" }}>
+                {language === "ru" ? "ИМЯ И ФАМИЛИЯ" : "FULL NAME"}
+              </div>
+              <div style={{ color: "#F1F4EF", fontSize: "15px", fontWeight: 650, overflowWrap: "anywhere" }}>
+                {[user.first_name, user.last_name].filter(Boolean).join(" ") || "—"}
+              </div>
+            </div>
+
+            <div style={{ height: "1px", background: "#252A25" }} />
+
+            <div>
+              <div style={{ color: "#8E9890", fontSize: "11px", marginBottom: "5px" }}>
+                TELEGRAM ID
+              </div>
+              <div style={{ color: "#F1F4EF", fontSize: "15px", fontWeight: 650, fontVariantNumeric: "tabular-nums", overflowWrap: "anywhere" }}>
+                {user.telegram_id}
+              </div>
+            </div>
+
+            <div style={{ height: "1px", background: "#252A25" }} />
+
+            <div>
+              <div style={{ color: "#8E9890", fontSize: "11px", marginBottom: "5px" }}>
+                {language === "ru" ? "НОМЕР УЧАСТНИКА IVFORGE" : "IVFORGE MEMBER NUMBER"}
+              </div>
+              <div style={{ color: "#B5F34D", fontSize: "17px", fontWeight: 800, letterSpacing: ".04em", fontVariantNumeric: "tabular-nums" }}>
+                {String(user.member_number).padStart(6, "0")}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ПОДДЕРЖКА */}
+        <section
+          aria-labelledby="profile-support-title"
+          style={{
+            width: "100%",
+            boxSizing: "border-box",
+            padding: "18px",
+            color: "#EEF2ED",
+            background: "#090B09",
+            border: "1px solid #292D29",
+            borderRadius: "18px",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "14px" }}>
+            <span
+              aria-hidden="true"
+              style={{
+                width: "42px",
+                height: "42px",
+                flex: "0 0 42px",
+                display: "grid",
+                placeItems: "center",
+                color: "#B5F34D",
+                background: "#19231A",
+                border: "1px solid #344B31",
+                borderRadius: "12px",
+              }}
+            >
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 13v-2a8 8 0 0 1 16 0v2" />
+                <path d="M4 13h3v6H6a2 2 0 0 1-2-2v-4Z" />
+                <path d="M20 13h-3v6h1a2 2 0 0 0 2-2v-4Z" />
+                <path d="M17 19c-.8 1.2-2.2 2-4 2h-1" />
+              </svg>
+            </span>
+            <div style={{ minWidth: 0 }}>
+              <h2 id="profile-support-title" style={{ margin: 0, color: "#F1F4EF", fontSize: "15px", fontWeight: 750 }}>
+                {language === "ru" ? "Поддержка" : "Support"}
+              </h2>
+              <p style={{ margin: "4px 0 0", color: "#98A399", fontSize: "12px", lineHeight: 1.4 }}>
+                {language === "ru" ? "Помощь по вопросам работы IVFORGE" : "Help with IVFORGE questions"}
+              </p>
+            </div>
+          </div>
+
+          <a
+            href="https://t.me/ivforge"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              width: "100%",
+              minHeight: "48px",
+              boxSizing: "border-box",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: "9px",
+              padding: "12px 16px",
+              color: "#10150D",
+              background: "#B5F34D",
+              border: "1px solid #B5F34D",
+              borderRadius: "12px",
+              fontSize: "14px",
+              fontWeight: 800,
+              textDecoration: "none",
+              cursor: "pointer",
+            }}
+          >
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M21.7 4.4 18.5 19.5c-.2 1.1-.9 1.4-1.8.9l-5-3.7-2.4 2.3c-.3.3-.5.5-1 .5l.4-5.1 9.3-8.4c.4-.4-.1-.6-.6-.2L6 13.1l-4.9-1.5c-1.1-.3-1.1-1.1.2-1.6L20.4 2.7c.9-.3 1.7.2 1.3 1.7Z" />
+            </svg>
+            {language === "ru" ? "Связаться с администратором" : "Contact administrator"}
+          </a>
+        </section>
 
         {/* При проверке доступа кнопка не показывается даже временно. */}
         {adminAccessLoading && null}
