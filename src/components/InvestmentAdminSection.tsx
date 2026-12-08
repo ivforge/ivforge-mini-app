@@ -236,31 +236,41 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
   }
 
   async function submitPaymentConfirmation() {
-    if (!actionRequest || actionMode !== "confirm_payment") return;
+    setClickDebug(language === "ru" ? "Функция подтверждения вызвана" : "Confirmation function entered");
+    if (!actionRequest || actionMode !== "confirm_payment") {
+      setClickDebug(language === "ru" ? "ОШИБКА: нет выбранной заявки или неверный режим" : "ERROR: request or mode missing");
+      return;
+    }
     const amount = receivedAmount.trim();
     if (!/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(amount) || Number(amount) <= 0) {
       setError(t.required);
+      setClickDebug(language === "ru" ? "Проверка остановлена: неверная сумма" : "Validation stopped: invalid amount");
       return;
     }
     if (evidenceReference.trim().length < 3 || confirmationNote.trim().length < 3) {
       setError(t.required);
+      setClickDebug(language === "ru" ? "Проверка остановлена: заполните документ и комментарий (минимум 3 символа)" : "Validation stopped: evidence and note must have at least 3 characters");
       return;
     }
     setBusy(true);
     setError("");
+    setClickDebug(language === "ru" ? "Поля проверены. Отправляю запрос в Supabase…" : "Fields validated. Sending request to Supabase…");
     try {
-      await confirmInvestmentAdminPayment(sessionToken, {
+      const result = await confirmInvestmentAdminPayment(sessionToken, {
         requestId: actionRequest.id,
         receivedAmount: amount,
         evidenceReference: evidenceReference.trim(),
         confirmationNote: confirmationNote.trim(),
       });
+      setClickDebug(language === "ru" ? "Сервер подтвердил операцию. Обновляю список…" : "Server confirmed. Refreshing list…");
       setSuccess(t.confirmSuccess);
       setActionRequest(null);
       setActionMode(null);
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t.error);
+      const message = e instanceof Error ? e.message : t.error;
+      setError(message);
+      setClickDebug(language === "ru" ? `Ошибка запроса: ${message}` : `Request error: ${message}`);
     } finally {
       setBusy(false);
     }
