@@ -375,19 +375,10 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
       })}
       {actionRequest && actionMode && (
         <div className="iv-invest-admin-overlay" role="presentation">
-          <form
+          <div
             className="iv-invest-admin-modal"
             role="dialog"
             aria-modal="true"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (busy) return;
-              if (actionMode === "confirm_payment") {
-                void submitPaymentConfirmation();
-              } else {
-                void submitAction();
-              }
-            }}
           >
             <h3 style={{ margin: 0, fontSize: 15 }}>{actionMode === "contacted" ? t.contact : actionMode === "awaiting_payment" ? t.payment : actionMode === "confirm_payment" ? t.confirmPayment : t.reject}</h3>
             {actionMode === "awaiting_payment" && <>
@@ -412,11 +403,23 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
             {error && <div className="iv-invest-admin-alert" style={{ marginTop: 10 }}>{error}</div>}
             <div className="iv-invest-admin-modal-actions">
               <button type="button" className="iv-invest-admin-btn" onClick={() => { setActionRequest(null); setActionMode(null); }}>{t.cancel}</button>
-              <button type="submit" className="iv-invest-admin-btn primary" disabled={busy}>
+              <button
+                type="button"
+                className="iv-invest-admin-btn primary"
+                disabled={busy}
+                onClick={() => {
+                  if (busy) return;
+                  if (actionMode === "confirm_payment") {
+                    void submitPaymentConfirmation();
+                  } else {
+                    void submitAction();
+                  }
+                }}
+              >
                 {busy ? (language === "ru" ? "Обрабатываем…" : "Processing…") : t.save}
               </button>
             </div>
-          </form>
+          </div>
         </div>
       )}
     </section>
