@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   getInvestmentAdminRequests,
   transitionInvestmentAdminRequest,
+  confirmInvestmentAdminPayment,
   type InvestmentAdminRequest,
 } from "../investmentsApi";
 
@@ -51,6 +52,12 @@ const ru = {
   paymentLabel: "Инструкции по оплате для пользователя",
   notesLabel: "Внутренний комментарий (необязательно)",
   rejectLabel: "Причина отклонения",
+  confirmPayment: "Подтвердить поступление и открыть вклад",
+  receivedAmount: "Фактически полученная сумма",
+  evidenceReference: "Номер операции / документа",
+  confirmationNote: "Комментарий о проверке поступления",
+  confirmWarning: "Подтверждайте только после фактической проверки поступления денег. Сумма должна совпадать с заявкой.",
+  confirmSuccess: "Поступление подтверждено, вклад открыт",
   save: "Сохранить",
   cancel: "Отмена",
   success: "Статус заявки обновлён",
@@ -93,6 +100,12 @@ const en = {
   paymentLabel: "Payment instructions for user",
   notesLabel: "Internal note (optional)",
   rejectLabel: "Rejection reason",
+  confirmPayment: "Confirm receipt and open investment",
+  receivedAmount: "Actually received amount",
+  evidenceReference: "Transaction / document reference",
+  confirmationNote: "Note about payment verification",
+  confirmWarning: "Confirm only after verifying that the funds were actually received. The amount must match the application.",
+  confirmSuccess: "Payment confirmed and investment opened",
   save: "Save",
   cancel: "Cancel",
   success: "Application status updated",
@@ -112,7 +125,7 @@ const en = {
   other: "Other",
 };
 
-type ActionMode = "contacted" | "awaiting_payment" | "rejected" | null;
+type ActionMode = "contacted" | "awaiting_payment" | "rejected" | "confirm_payment" | null;
 
 function dateLabel(value: string, language: Language) {
   const date = new Date(value);
@@ -137,6 +150,9 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
   const [paymentInstructions, setPaymentInstructions] = useState("");
   const [adminNotes, setAdminNotes] = useState("");
   const [rejectionReason, setRejectionReason] = useState("");
+  const [receivedAmount, setReceivedAmount] = useState("");
+  const [evidenceReference, setEvidenceReference] = useState("");
+  const [confirmationNote, setConfirmationNote] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -180,6 +196,9 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
     setPaymentInstructions("");
     setAdminNotes("");
     setRejectionReason("");
+    setReceivedAmount(request.requested_amount);
+    setEvidenceReference("");
+    setConfirmationNote("");
     setError("");
   }
 
@@ -204,6 +223,37 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
         rejectionReason: actionMode === "rejected" ? rejectionReason.trim() : null,
       });
       setSuccess(t.success);
+      setActionRequest(null);
+      setActionMode(null);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t.error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitPaymentConfirmation() {
+    if (!actionRequest || actionMode !== "confirm_payment") return;
+    const amount = receivedAmount.trim();
+    if (!/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(amount) || Number(amount) <= 0) {
+      setError(t.required);
+      return;
+    }
+    if (evidenceReference.trim().length < 3 || confirmationNote.trim().length < 3) {
+      setError(t.required);
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await confirmInvestmentAdminPayment(sessionToken, {
+        requestId: actionRequest.id,
+        receivedAmount: amount,
+        evidenceReference: evidenceReference.trim(),
+        confirmationNote: confirmationNote.trim(),
+      });
+      setSuccess(t.confirmSuccess);
       setActionRequest(null);
       setActionMode(null);
       await load();
@@ -242,6 +292,8 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
     .iv-invest-admin-modal{width:100%;max-width:440px;max-height:88vh;overflow:auto;background:#101411;border:1px solid #455343;border-radius:17px;padding:16px}
     .iv-invest-admin-label{display:block;color:#9da89e;font-size:10px;font-weight:750;margin:12px 0 6px}
     .iv-invest-admin-textarea{min-height:84px;resize:vertical}
+    .iv-invest-admin-input{width:100%;background:#0d110e;border:1px solid #364137;border-radius:11px;padding:11px;color:#f0f3ef;font:inherit;font-size:12px}
+    .iv-invest-admin-warning{padding:10px;border-radius:10px;background:#282316;border:1px solid #65542e;color:#e8d39a;font-size:11px;line-height:1.45}
     .iv-invest-admin-modal-actions{display:flex;gap:8px;margin-top:14px}
     .iv-invest-admin-modal-actions button{flex:1}
     .iv-invest-admin-alert{padding:10px;border-radius:10px;background:#2a1b1b;border:1px solid #694141;color:#f0b0b0;font-size:11px}
@@ -311,7 +363,8 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
                 {isPending && (
                   <div className="iv-invest-admin-actions">
                     {request.status === "submitted" && <button type="button" className="iv-invest-admin-btn" onClick={() => openAction(request, "contacted")}>{t.contact}</button>}
-                    <button type="button" className="iv-invest-admin-btn primary" onClick={() => openAction(request, "awaiting_payment")}>{t.payment}</button>
+                    {request.status !== "awaiting_payment" && <button type="button" className="iv-invest-admin-btn primary" onClick={() => openAction(request, "awaiting_payment")}>{t.payment}</button>}
+                    {request.status === "awaiting_payment" && <button type="button" className="iv-invest-admin-btn primary" onClick={() => openAction(request, "confirm_payment")}>{t.confirmPayment}</button>}
                     <button type="button" className="iv-invest-admin-btn danger" onClick={() => openAction(request, "rejected")}>{t.reject}</button>
                   </div>
                 )}
@@ -323,10 +376,19 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
       {actionRequest && actionMode && (
         <div className="iv-invest-admin-overlay" role="presentation">
           <div className="iv-invest-admin-modal" role="dialog" aria-modal="true">
-            <h3 style={{ margin: 0, fontSize: 15 }}>{actionMode === "contacted" ? t.contact : actionMode === "awaiting_payment" ? t.payment : t.reject}</h3>
+            <h3 style={{ margin: 0, fontSize: 15 }}>{actionMode === "contacted" ? t.contact : actionMode === "awaiting_payment" ? t.payment : actionMode === "confirm_payment" ? t.confirmPayment : t.reject}</h3>
             {actionMode === "awaiting_payment" && <>
               <label className="iv-invest-admin-label">{t.paymentLabel}</label>
               <textarea className="iv-invest-admin-textarea" value={paymentInstructions} onChange={(e) => setPaymentInstructions(e.target.value)} />
+            </>}
+            {actionMode === "confirm_payment" && <>
+              <div className="iv-invest-admin-warning" style={{ marginTop: 12 }}>{t.confirmWarning}</div>
+              <label className="iv-invest-admin-label">{t.receivedAmount} ({actionRequest.asset_code})</label>
+              <input className="iv-invest-admin-input" inputMode="decimal" value={receivedAmount} onChange={(e) => setReceivedAmount(e.target.value)} />
+              <label className="iv-invest-admin-label">{t.evidenceReference}</label>
+              <input className="iv-invest-admin-input" value={evidenceReference} onChange={(e) => setEvidenceReference(e.target.value)} maxLength={200} />
+              <label className="iv-invest-admin-label">{t.confirmationNote}</label>
+              <textarea className="iv-invest-admin-textarea" value={confirmationNote} onChange={(e) => setConfirmationNote(e.target.value)} maxLength={500} />
             </>}
             {actionMode === "rejected" && <>
               <label className="iv-invest-admin-label">{t.rejectLabel}</label>
@@ -337,7 +399,7 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
             {error && <div className="iv-invest-admin-alert" style={{ marginTop: 10 }}>{error}</div>}
             <div className="iv-invest-admin-modal-actions">
               <button type="button" className="iv-invest-admin-btn" onClick={() => { setActionRequest(null); setActionMode(null); }}>{t.cancel}</button>
-              <button type="button" className="iv-invest-admin-btn primary" onClick={() => void submitAction()} disabled={busy}>{busy ? "…" : t.save}</button>
+              <button type="button" className="iv-invest-admin-btn primary" onClick={() => void (actionMode === "confirm_payment" ? submitPaymentConfirmation() : submitAction())} disabled={busy}>{busy ? "…" : t.save}</button>
             </div>
           </div>
         </div>
