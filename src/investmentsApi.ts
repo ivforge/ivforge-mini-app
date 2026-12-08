@@ -452,6 +452,71 @@ export interface InvestmentAdminRequestsResult {
   pagination: InvestmentPagination;
 }
 
+export interface InvestmentAdminPayout {
+  id: string;
+  reference_code: string;
+  investment_id: string;
+  profile_id: string;
+  payout_number: number;
+  payout_type: string;
+  asset_code: string;
+  scheduled_for: string;
+  payment_window_start: string | null;
+  payment_window_end: string | null;
+  income_amount: string;
+  principal_amount: string;
+  total_amount: string;
+  status: "pending" | "paid" | "cancelled";
+  created_at: string;
+  paid_at: string | null;
+  wallet_transaction_id: string | null;
+  investment: {
+    id: string;
+    reference_code: string;
+    product_name_snapshot: string;
+    principal_amount: string;
+    term_months: number;
+    monthly_rate_percent: string | number;
+    asset_code: string;
+    status: string;
+  } | null;
+  requester: {
+    id: string;
+    name: string | null;
+    username: string | null;
+    member_number: string | number | null;
+    language_code: string | null;
+  } | null;
+}
+
+export interface InvestmentAdminPayoutsResult {
+  payouts: InvestmentAdminPayout[];
+  pagination: InvestmentPagination;
+}
+
+export async function getInvestmentAdminPayouts(
+  sessionToken: string,
+  options: { page?: number; pageSize?: number; status?: "all" | "pending" | "paid" } = {},
+): Promise<InvestmentAdminPayoutsResult> {
+  return requestInvestmentFunction(sessionToken, {
+    action: "admin_list_payouts",
+    page: options.page ?? 1,
+    page_size: options.pageSize ?? 100,
+    status: options.status ?? "all",
+  });
+}
+
+export async function confirmInvestmentAdminPayout(
+  sessionToken: string,
+  request: { payoutId: string; confirmationNote: string },
+): Promise<Record<string, unknown>> {
+  return requestInvestmentFunction(sessionToken, {
+    action: "admin_confirm_payout",
+    payout_id: request.payoutId,
+    confirmation_note: request.confirmationNote,
+  });
+}
+
 export async function getInvestmentAdminRequests(
   sessionToken: string,
   options: { page?: number; pageSize?: number; status?: string } = {},
