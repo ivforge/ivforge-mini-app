@@ -600,6 +600,7 @@ export default function Investments({
         ) : (
           <>
             <div
+              id="ivforge-investments-carousel"
               style={carouselStyle}
               onScroll={(event) => {
                 const element = event.currentTarget;
