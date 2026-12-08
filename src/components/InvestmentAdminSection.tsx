@@ -32,7 +32,18 @@ const STATUS_COLOR: Record<string, string> = {
 };
 
 const ru = {
-  title: "Инвестиционные заявки",
+  title: "Инвестиции",
+  applicationsTab: "Заявки",
+  payoutsTab: "Выплаты",
+  applicationsCount: "Активные вклады",
+  openInvestmentsCount: "Активные вклады",
+  pendingCount: "Ожидают",
+  paidCount: "Выплачено",
+  payoutFilterAll: "Все",
+  payoutFilterPending: "Ожидают",
+  payoutFilterPaid: "Выплачены",
+  payoutDetails: "Подробности",
+  payoutHide: "Свернуть",
   refresh: "Обновить",
   search: "Поиск по номеру, имени или Telegram",
   empty: "Заявок с таким статусом пока нет",
@@ -103,7 +114,18 @@ const ru = {
   other: "Другой способ",
 };
 const en = {
-  title: "Investment applications",
+  title: "Investments",
+  applicationsTab: "Applications",
+  payoutsTab: "Payouts",
+  applicationsCount: "Active investments",
+  openInvestmentsCount: "Active investments",
+  pendingCount: "Pending",
+  paidCount: "Paid",
+  payoutFilterAll: "All",
+  payoutFilterPending: "Pending",
+  payoutFilterPaid: "Paid",
+  payoutDetails: "Details",
+  payoutHide: "Hide",
   refresh: "Refresh",
   search: "Search by reference, name or Telegram",
   empty: "No applications for this status",
@@ -210,6 +232,9 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
   const [payoutsLoading, setPayoutsLoading] = useState(true);
   const [selectedPayout, setSelectedPayout] = useState<InvestmentAdminPayout | null>(null);
   const [payoutConfirmationNote, setPayoutConfirmationNote] = useState("");
+  const [activeSection, setActiveSection] = useState<"applications" | "payouts">("applications");
+  const [payoutFilter, setPayoutFilter] = useState<"all" | "pending" | "paid">("pending");
+  const [expandedPayout, setExpandedPayout] = useState<string | null>(null);
 
   const loadPayouts = useCallback(async () => {
     setPayoutsLoading(true);
@@ -238,6 +263,15 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { void loadPayouts(); }, [loadPayouts]);
+
+  const openInvestmentCount = useMemo(() => requests.filter((request) => request.status === "opened").length, [requests]);
+  const pendingPayoutCount = useMemo(() => payouts.filter((payout) => payout.status !== "paid").length, [payouts]);
+  const paidPayoutCount = useMemo(() => payouts.filter((payout) => payout.status === "paid").length, [payouts]);
+  const visiblePayouts = useMemo(() => payouts.filter((payout) => {
+    if (payoutFilter === "pending") return payout.status !== "paid";
+    if (payoutFilter === "paid") return payout.status === "paid";
+    return true;
+  }), [payouts, payoutFilter]);
 
   const visibleRequests = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -397,6 +431,19 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
     .iv-invest-admin-payout-cell span{font-size:9px;color:#8f9b90}
     .iv-invest-admin-payout-cell strong{font-size:11px;overflow-wrap:anywhere}
     .iv-invest-admin-payout-status{font-size:10px;font-weight:800}
+    .iv-invest-admin-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+    .iv-invest-admin-summary-card{min-width:0;border:1px solid #303a31;background:#111512;border-radius:12px;padding:10px 8px;display:grid;gap:3px;text-align:left;color:#eef2ed}
+    .iv-invest-admin-summary-card.active{border-color:#a6e94a;background:#172018}
+    .iv-invest-admin-summary-card strong{font-size:18px;color:#b5f34d}
+    .iv-invest-admin-summary-card span{font-size:9px;color:#929d93;overflow-wrap:anywhere}
+    .iv-invest-admin-summary-card.static{cursor:default}
+    .iv-invest-admin-tabs{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:4px;background:#0b100c;border:1px solid #29312b;border-radius:12px}
+    .iv-invest-admin-tab{border:0;border-radius:9px;padding:10px;background:transparent;color:#9da89e;font-size:12px;font-weight:800}
+    .iv-invest-admin-tab.active{background:#b5f34d;color:#10150d}
+    .iv-invest-admin-payout-brief{display:flex;justify-content:space-between;align-items:center;gap:8px}
+    .iv-invest-admin-payout-brief strong{font-size:14px}
+    .iv-invest-admin-payout-brief span{font-size:10px;color:#929d93;text-align:right}
+    .iv-invest-admin-payout-toggle{width:100%}
     @media(max-width:420px){.iv-invest-admin-actions{display:grid;grid-template-columns:1fr}.iv-invest-admin-actions button{width:100%}}
   `;
   const formatStatus = (status: string) => (t as Record<string, string>)[status] ?? status;
@@ -408,10 +455,24 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
       <style>{styles}</style>
       <div className="iv-invest-admin-head">
         <h2 className="iv-invest-admin-title">{t.title}</h2>
-        <button type="button" className="iv-invest-admin-btn" onClick={() => void load()} disabled={loading}>{t.refresh}</button>
+        <button type="button" className="iv-invest-admin-btn" onClick={() => { if (activeSection === "payouts") void loadPayouts(); else void load(); }} disabled={activeSection === "payouts" ? payoutsLoading : loading}>{t.refresh}</button>
       </div>
-      {error && !actionRequest && <div className="iv-invest-admin-alert">{error}</div>}
+      {error && !actionRequest && !selectedPayout && <div className="iv-invest-admin-alert">{error}</div>}
       {success && <div className="iv-invest-admin-success">{success}</div>}
+      <div className="iv-invest-admin-summary">
+        <button type="button" className={`iv-invest-admin-summary-card ${activeSection === "applications" ? "active" : ""}`} onClick={() => setActiveSection("applications")}>
+          <strong>{openInvestmentCount}</strong><span>{t.openInvestmentsCount}</span>
+        </button>
+        <button type="button" className={`iv-invest-admin-summary-card ${activeSection === "payouts" ? "active" : ""}`} onClick={() => { setActiveSection("payouts"); setPayoutFilter("pending"); }}>
+          <strong>{pendingPayoutCount}</strong><span>{t.pendingCount}</span>
+        </button>
+        <div className="iv-invest-admin-summary-card static"><strong>{paidPayoutCount}</strong><span>{t.paidCount}</span></div>
+      </div>
+      <div className="iv-invest-admin-tabs">
+        <button type="button" className={`iv-invest-admin-tab ${activeSection === "applications" ? "active" : ""}`} onClick={() => setActiveSection("applications")}>{t.applicationsTab}</button>
+        <button type="button" className={`iv-invest-admin-tab ${activeSection === "payouts" ? "active" : ""}`} onClick={() => setActiveSection("payouts")}>{t.payoutsTab}</button>
+      </div>
+      {activeSection === "applications" && <>
       <input className="iv-invest-admin-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t.search}/>
       <div className="iv-invest-admin-filters">
         {(Object.keys(STATUS_LABELS) as FilterStatus[]).map((status) => (
@@ -472,18 +533,27 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
           </article>
         );
       })}
-      <section className="iv-invest-admin-payouts">
+      </>}
+      {activeSection === "payouts" && <section className="iv-invest-admin-payouts">
         <div className="iv-invest-admin-head">
           <h3 className="iv-invest-admin-title">{t.payoutsTitle}</h3>
           <button type="button" className="iv-invest-admin-btn" onClick={() => void loadPayouts()} disabled={payoutsLoading}>{t.payoutRefresh}</button>
         </div>
+        <div className="iv-invest-admin-filters">
+          {(["pending", "paid", "all"] as const).map((status) => (
+            <button type="button" key={status} className={`iv-invest-admin-filter ${payoutFilter === status ? "active" : ""}`} onClick={() => setPayoutFilter(status)}>
+              {status === "pending" ? `${t.payoutFilterPending} (${pendingPayoutCount})` : status === "paid" ? `${t.payoutFilterPaid} (${paidPayoutCount})` : t.payoutFilterAll}
+            </button>
+          ))}
+        </div>
         {payoutsLoading && payouts.length === 0 && <div className="iv-invest-admin-muted">{t.payoutsLoading}</div>}
-        {!payoutsLoading && payouts.length === 0 && <div className="iv-invest-admin-muted">{t.payoutsEmpty}</div>}
-        {payouts.map((payout) => {
+        {!payoutsLoading && visiblePayouts.length === 0 && <div className="iv-admin-empty">{t.payoutsEmpty}</div>}
+        {visiblePayouts.map((payout) => {
           const paid = payout.status === "paid";
           const userName = payout.requester?.name || (payout.requester?.username ? `@${payout.requester.username}` : payout.profile_id);
           const investmentName = payout.investment?.product_name_snapshot || payout.investment?.reference_code || payout.investment_id;
           const payoutTypeLabel = payout.payout_type === "maturity" ? t.payoutMaturity : t.payoutMonthly;
+          const payoutIsExpanded = expandedPayout === payout.id;
           return (
             <article className="iv-invest-admin-payout-card" key={payout.id}>
               <div className="iv-invest-admin-top">
@@ -495,6 +565,12 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
                   {paid ? t.payoutPaid : t.payoutPending}
                 </span>
               </div>
+              <div className="iv-invest-admin-payout-brief">
+                <strong>{amountLabel(payout.total_amount || String(Number(payout.income_amount) + Number(payout.principal_amount)), payout.asset_code, language)}</strong>
+                <span>{dateLabel(payout.scheduled_for, language)}</span>
+              </div>
+              <button type="button" className="iv-invest-admin-btn iv-invest-admin-payout-toggle" onClick={() => setExpandedPayout(payoutIsExpanded ? null : payout.id)}>{payoutIsExpanded ? t.payoutHide : t.payoutDetails}</button>
+              {payoutIsExpanded && <>
               <div className="iv-invest-admin-muted">{investmentName} · {payoutTypeLabel}</div>
               <div className="iv-invest-admin-payout-grid">
                 <div className="iv-invest-admin-payout-cell"><span>{t.payoutDate}</span><strong>{dateLabel(payout.scheduled_for, language)}</strong></div>
@@ -508,10 +584,11 @@ export default function InvestmentAdminSection({ sessionToken, language }: { ses
                   {t.payoutConfirm}
                 </button>
               )}
+              </>}
             </article>
           );
         })}
-      </section>
+      </section>}
       {selectedPayout && (
         <div className="iv-invest-admin-overlay" role="presentation">
           <div className="iv-invest-admin-modal" role="dialog" aria-modal="true">
